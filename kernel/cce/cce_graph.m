@@ -1,34 +1,44 @@
 % Bath connectivity for the cluster expansion. Syntax:
 %
-%                  graph=cce_graph(spin_system,parameters)
-%
-% Bath spins are joined when create kept a coupling between them, so the
-% connectivity follows sys.tols.prox_cutoff and sys.tols.inter_cutoff. In
-% generalised and second-order projected expansions, bath spins coupled to
-% the observed spins are also joined to one another, because the observed
-% spins mediate their correlation; parameters.cce.mediated=false drops
-% those edges. Noise calculations join the spins that support the noise
-% operators. parameters.cce.bath_radius (Angstrom, default Inf) restricts
-% the bath to spins within that distance of an observed spin.
+%   graph=cce_graph(spin_system,parameters)
 %
 % Parameters:
 %
-%   spin_system - spin system returned by cce_compile
+%   spin_system                  - cce_compile output. Retained couplings
+%                                  follow the prox_cutoff and inter_cutoff
+%                                  tolerances set in sys.tols
 %
-%   parameters  - observed and cce.bath_spins physical spin IDs, with
-%                 cce.approximation, cce.second_order, cce.mediated,
-%                 and optional cce.bath_radius
+%   parameters.observed          - observed physical spin IDs
+%
+%   parameters.cce.bath_spins    - bath physical spin IDs
+%
+%   parameters.cce.approximation - expansion approximation
+%
+%   parameters.cce.second_order  - second-order projection settings
+%
+%   parameters.cce.mediated      - false omits edges between bath spins coupled
+%                                  to the observed spins in generalised and
+%                                  second-order projected expansions
+%
+%   parameters.cce.bath_radius   - maximum distance in Angstrom from any
+%                                  observed spin (default Inf)
 %
 % Outputs:
 %
-%   graph - structure with bath_ids, sparse logical adjacency, pair_norm
-%           (two-norms of the pair coupling operators, rad/s), scores
-%           (equal to pair_norm, used to rank clusters), observed_mediated,
-%           and omitted_bath_ids; matrix ordering follows bath_ids
+%   graph - bath_ids, sparse logical adjacency, pair_norm (coupling operator
+%           two-norms in rad/s), scores equal to pair_norm for cluster ranking,
+%           observed_mediated, and omitted_bath_ids. Matrix order follows
+%           bath_ids
+%
+% Note: Edges represent couplings retained by create and correlations mediated
+%       by observed spins. Noise calculations join spins supporting the noise
+%       operators.
 %
 % See also cce_clusters, cce_partition.
 %
 % ilya.kuprov@weizmann.ac.il
+%
+% <https://spindynamics.org/wiki/index.php?title=cce_graph.m>
 
 function graph=cce_graph(spin_system,parameters)
 
@@ -67,7 +77,7 @@ end
 internal=all(bath>0,1);
 a=bath(1,internal);
 b=bath(2,internal);
-pair_norm=sparse([a b],[b a],[weights(internal) weights(internal)],n,n);
+pair_norms=sparse([a b],[b a],[weights(internal) weights(internal)],n,n);
 
 % Bath spins coupled to the observed spins
 observed=any(ismember(ends,parameters.observed),1);
@@ -77,7 +87,7 @@ mediated=logical(attached*attached.');
 mediated(1:n+1:end)=false;
 
 % Join the bath spins that create left coupled
-adjacency=pair_norm>0;
+adjacency=pair_norms>0;
 
 % Keep the correlations mediated by the observed spins
 second_order=strcmp(parameters.cce.approximation,'projected')&&...
@@ -90,6 +100,8 @@ end
 % Retain disconnected moments and finite-sample cross-site covariance
 if isfield(parameters,'noise')&&...
    (~parameters.noise.connected||isfield(parameters,'bath_samples'))
+
+    % Connect all sites supporting the noise observable
     if isfield(parameters.noise,'terms')
         support=[parameters.noise.terms.support];
     else
@@ -98,6 +110,7 @@ if isfield(parameters,'noise')&&...
     support=ismember(ids,support);
     adjacency(support,support)=true;
     adjacency(1:n+1:end)=false;
+
 end
 
 % Restrict the bath by distance from the nearest observed spin
@@ -105,15 +118,15 @@ keep=true(1,n);
 if isfield(parameters.cce,'bath_radius')&&isfinite(parameters.cce.bath_radius)
     distance=inf(n,1);
     for k=parameters.observed
-        distance=min(distance,vecnorm(vertcat(spin_system.inter.coordinates{ids})-...
-                                      spin_system.inter.coordinates{k},2,2));
+        distance=min(distance,...
+                     vecnorm(vertcat(spin_system.inter.coordinates{ids})-spin_system.inter.coordinates{k},2,2));
     end
     keep=distance.'<=parameters.cce.bath_radius;
 end
 
 % Return the graph in the physical bath ordering
 graph=struct('bath_ids',ids(keep),'adjacency',sparse(adjacency(keep,keep)),...
-             'scores',pair_norm(keep,keep),'pair_norm',pair_norm(keep,keep),...
+             'scores',pair_norms(keep,keep),'pair_norm',pair_norms(keep,keep),...
              'observed_mediated',sparse(mediated(keep,keep)),...
              'omitted_bath_ids',ids(~keep));
 
@@ -170,5 +183,4 @@ if isfield(parameters.cce,'bath_radius')&&isfinite(parameters.cce.bath_radius)&&
     error('cce_graph:coordinates','bath_radius requires coordinates for every spin.');
 end
 end
-
 

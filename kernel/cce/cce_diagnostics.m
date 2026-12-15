@@ -1,32 +1,37 @@
 % Audit CCE numerical coverage and density physicality without repair.
 % Syntax:
 %
-%       diagnostics=cce_diagnostics(spin_system,raw,result,parameters)
-%
-% raw is a cell of cluster-record arrays. result supplies value, valid,
-% abs_error_bound and optionally density/sampling_standard_error. Bounds
-% are numerical estimates, not truncation confidence intervals. Invalid
-% reasons, time coverage, and density tests are reported independently;
-% no normalisation, positivity projection, or sample censoring is done.
+%   diagnostics=cce_diagnostics(spin_system,raw,result,parameters)
 %
 % Parameters:
 %
-%   spin_system - compiled spin system; raw - cell of cluster-record arrays.
-%   result - CCE value, valid mask, abs_error_bound, and optional
-%            density/sampling_standard_error.
-%   parameters - numerical tolerances and observable declarations.
+%   spin_system       - compiled spin system
+%
+%   raw               - cell array of cluster-record arrays
+%
+%   result            - CCE value, valid mask, abs_error_bound, and optional
+%                       density and sampling_standard_error
+%
+%   parameters        - tolerances and observable declarations
+%
+%   parameters.cce    - native numerical policy
+%
+%   parameters.output - 'density' denotes time-by-vectorised-density values
 %
 % Outputs:
 %
-%   diagnostics - numerical/conditioning, cluster, sample, and density
-%                 diagnostic fields.
+%   diagnostics - numerical, conditioning, cluster, sample, and density
+%                 diagnostics, reporting invalid reasons, time coverage, and
+%                 density tests independently
 %
-% Native parameters.cce supplies numerical policy; parameters.output=
-% density identifies a time-by-vectorised-density reduction value.
+% Note: Bounds estimate numerical error, not truncation confidence intervals.
+%       There is no normalisation, positivity projection, or sample censoring.
 %
 % See also clexpn, cce_reduce.
 %
 % ilya.kuprov@weizmann.ac.il
+%
+% <https://spindynamics.org/wiki/index.php?title=cce_diagnostics.m>
 
 function diagnostics=cce_diagnostics(spin_system,raw,result,parameters)
 
@@ -55,6 +60,8 @@ diagnostics.numerical_error=result.abs_error_bound;
 diagnostics.numerical_budget_met=valid&result.abs_error_bound<=tolerance;
 diagnostics.invalid_reasons=cell(size(value));
 for k=1:numel(value)
+
+    % Collect the reasons for rejecting this value
     reasons=cell(1,4);
     count=0;
     if ~result.valid(k)
@@ -73,6 +80,7 @@ for k=1:numel(value)
         reasons{count}='numerical_budget';
     end
     diagnostics.invalid_reasons{k}=strjoin(reasons(1:count),',');
+
 end
 
 % Keep raw propagation, reduction, and sampling errors distinguishable
@@ -84,6 +92,8 @@ for s=1:numel(raw)
 
     % Aggregate retained propagation evidence without discarding invalid data
     for k=1:numel(raw{s})
+
+        % Count invalid samples and accumulate numerical diagnostics
         record=raw{s}(k);
         diagnostics.raw_records=diagnostics.raw_records+1;
         diagnostics.raw_invalid=diagnostics.raw_invalid+nnz(~record.valid);
@@ -97,6 +107,7 @@ for s=1:numel(raw)
                 [diagnostics.maximum_orthogonality_residual record.orthogonality_residual],...
                 [],'includemissing');
         end
+
     end
 
 end
@@ -118,6 +129,8 @@ diagnostics.physicality_valid=[];
 
 % Inspect density matrices as returned, including all invalid time points
 if isfield(result,'density')&&~isempty(result.density)
+
+    % Check trace, Hermiticity, and positivity at each time
     density=result.density;
     dimension=size(density,1);
     diagnostics.physicality_checked=true;
@@ -132,7 +145,7 @@ if isfield(result,'density')&&~isempty(result.density)
         if ~all(isfinite(rho),'all')
             continue;
         end
-        bound=norm(result.abs_error_bound(k,:));
+        bound=norm(result.abs_error_bound(k,:),2);
         threshold=spin_system.tols.cce_atol+spin_system.tols.cce_rtol*norm(rho,'fro');
         diagnostics.trace_error(k)=abs(trace(rho)-1);
         diagnostics.hermiticity_error(k)=norm(rho-rho','fro');
@@ -144,6 +157,7 @@ if isfield(result,'density')&&~isempty(result.density)
 
     end
     diagnostics.physicality_pass=all(diagnostics.physicality_valid);
+
 end
 
 % Never promote incomplete coverage or unphysical matrices to success
@@ -173,5 +187,4 @@ if isfield(result,'density')&&~isempty(result.density)&&...
     error('cce_diagnostics:input','Density matrices must be square on every requested time.');
 end
 end
-
 

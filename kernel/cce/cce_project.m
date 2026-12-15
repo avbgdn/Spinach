@@ -1,33 +1,43 @@
 % Projects an observed-spin system onto two explicit states. Syntax:
 %
-%                   manifolds=cce_project(spin_system,parameters)
-%
-% parameters.transition.alpha and beta are normalised orthogonal vectors in
-% parameters.observed product order. When parameters.cce.second_order.enabled
-% is true, gap_tolerance (rad/s) and overlap_tolerance (0..1) are mandatory,
-% and parameters.cce.approximation must be projected.
-%
-% manifolds.alpha/beta contain vector, projector, energy, expectations, and
-% susceptibility. For bath operators B_j coupled to observed operator S_j,
-% the virtual-level correction is sum_jk susceptibility(j,k)*B_j*B_k.
-% Operator indices j enumerate x,y,z for successive observed spins. No
-% eigenvalue-index state selection or bath-denominator approximation is
-% hidden: the latter is the stated observed-gap perturbation model.
+%   manifolds=cce_project(spin_system,parameters)
 %
 % Parameters:
 %
-%   spin_system - spin system returned by cce_compile.
-%   parameters - resolved clexpn parameters with transition.alpha and
-%   transition.beta, normalised orthogonal state vectors.
+%   spin_system                  - spin system returned by cce_compile
+%
+%   parameters.observed          - physical spin IDs defining product order
+%
+%   parameters.transition.alpha  - first normalised state vector in observed
+%                                  product order
+%
+%   parameters.transition.beta   - second normalised state vector orthogonal to
+%                                  alpha
+%
+%   parameters.cce.approximation - must be projected for second-order
+%                                  corrections
+%
+%   parameters.cce.second_order  - set enabled to true for second order; this
+%                                  requires gap_tolerance in rad/s and
+%                                  overlap_tolerance in [0,1]
 %
 % Outputs:
 %
-%   manifolds - alpha/beta state, projector, energy, expectations, and
-%   susceptibility records, with observed-spin system operators and projection metadata.
+%   manifolds - alpha and beta records with vector, projector, energy,
+%               expectations, and susceptibility, together with observed-spin
+%               operators and projection metadata
+%
+% Note: For bath operators B_j coupled to observed operators S_j, the
+%       virtual-level correction is sum_jk susceptibility(j,k)*B_j*B_k.
+%       Indices enumerate x,y,z for successive observed spins. This is the
+%       observed-gap perturbation model, without implicit eigenvalue-index
+%       selection or bath denominators.
 %
 % See also cce_compile, cce_generators.
 %
 % ilya.kuprov@weizmann.ac.il
+%
+% <https://spindynamics.org/wiki/index.php?title=cce_project.m>
 
 function manifolds=cce_project(spin_system,parameters)
 
@@ -65,13 +75,15 @@ for name={'alpha','beta'}
     % Diagnose overlap and the actual observed-state eigen-residual
     overlaps=abs(eigenvectors'*state).^2;
     [manifold.state_overlap,selected]=max(overlaps);
-    manifold.eigen_residual=norm(H_obs*state-manifold.energy*state);
+    manifold.eigen_residual=norm(H_obs*state-manifold.energy*state,2);
     manifold.minimum_gap=min(abs(eigenvalues((1:numel(eigenvalues))~=selected)-...
                                eigenvalues(selected)));
     susceptibility=zeros(numel(operators),numel(operators));
 
     % Sum virtual observed transitions only when their denominators are resolved
     if enabled
+
+        % Check the overlap and spectral isolation of the selected state
         tolerance=parameters.cce.second_order;
         if manifold.state_overlap<1-tolerance.overlap_tolerance
             error('transition.%s is not an isolated observed eigenstate within overlap_tolerance.',name{1});
@@ -80,6 +92,8 @@ for name={'alpha','beta'}
             error('transition.%s has a near-degenerate second-order denominator.',name{1});
         end
         for n=1:numel(eigenvalues)
+
+            % Accumulate the contribution from each other eigenstate
             if n==selected
                 continue;
             end
@@ -89,7 +103,9 @@ for name={'alpha','beta'}
             end
             susceptibility=susceptibility+...
                 (matrix_elements*matrix_elements')/(eigenvalues(selected)-eigenvalues(n));
+
         end
+
     end
 
     % Store manifold-specific first- and second-order coefficients
@@ -115,7 +131,7 @@ for name={'alpha','beta'}
     if ~isa(state,'double')||~isequal(size(state),[dimension 1])||any(~isfinite(state))
         error('transition.%s must be a finite double column of observed dimension.',name{1});
     end
-    if abs(norm(state)-1)>dimension*eps
+    if abs(norm(state,2)-1)>dimension*eps
         error('transition.%s must have unit norm.',name{1});
     end
 end
@@ -150,5 +166,4 @@ if isfield(parameters.cce,'second_order')
     end
 end
 end
-
 

@@ -119,6 +119,10 @@ All code contributions must follow *Spinach*’s existing coding style and struc
 
 * **Function Documentation Header:** Every function file must begin with a documentation comment block that describes the function’s purpose and, where applicable, its usage syntax, input parameters, and outputs. For non-example functions, format this documentation header exactly as seen in the `kernel` and `experiments` directories, and do not omit any expected sections. For examples, follow the Spinach example coding style below; no-argument, no-output demonstrations must not acquire empty library-style `Inputs`, `Outputs`, or `Syntax` sections. Helper functions should have a one-line comment above their signature with a description of what they do. Preserve existing author attribution.
 
+* **Library function headers:** Start with a short statement of purpose and the calling syntax. Follow `Syntax:` immediately with `Parameters:` for inputs, then `Outputs:` for return values. Omit sections that do not apply. List arguments in signature order. Give each argument and each caller-supplied structure field its own entry, using the full field name (e.g. `parameters.spectrum.window`). Put its meaning, shape, units, allowed values, and any existing default in that entry, not in a prose block before or after the list. Use the same format for outputs.
+
+* **Entry layout:** Align the hyphens between names and descriptions within each section. Align continuation lines under the description and separate entries with a blank comment line (`%`). Put short algorithm notes and caveats after the outputs, without repeating the argument descriptions. See [cce_spectrum.m](kernel/cce/cce_spectrum.m).
+
 * **Function header compactness:** Do not turn function headers into modification logs and warning lists. A condition that can be tested from the inputs belongs in the grumbler; a caveat that cannot be tested stays in the header as a short `Note:`, as in existing headers.
 
 ### Code restyling rules
@@ -307,7 +311,7 @@ Choose a nearby example from the same scientific family as the starting point, t
 
 ### Review before delivery
 
-- **Review for subtraction before delivery.** Apply the minimalism rules above while keeping the scientific calculation locally understandable; compactness is not code golf. Compare against the original to preserve scientific content and established behaviour. For every changed MATLAB file, run the house-style checker `exorcise('offline',file_name)`, MATLAB `checkcode`, and the validation required by the repository and change; style compliance does not prove numerical correctness.
+- **Review for subtraction before delivery.** Apply the minimalism rules above while keeping the scientific calculation locally understandable; compactness is not code golf. Compare against the original to preserve scientific content and established behaviour. Run MATLAB `checkcode` and the applicable validation on every changed MATLAB file. Also run `exorcise('offline',file_name)` on each changed MATLAB file outside `examples/` and `tests/`. Both trees are out of scope for `exorcise`, including single-file checks; the house style still applies to both. Style compliance does not prove numerical correctness.
 
 - **Run the tests that matter.** Run the registered tests that exercise the code you changed, with `run_tests('pattern',...)`, and report which ran and how many passed. Add a regression test when you fix a bug or add functionality that no registered test reaches. Run the full suite only when the user asks.
 

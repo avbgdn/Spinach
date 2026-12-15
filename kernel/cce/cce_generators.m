@@ -3,44 +3,57 @@
 %
 %   [H,R,K,spin_system,cache]=cce_generators(spin_system,parameters,cache)
 %
-% spin_system is cce_subsystem output; parameters is a resolved native
-% experiment structure. Conventional generators obey L=H+1i*R+1i*K and
-% exp(-1i*L*t). R is the GKSL dissipator in s^-1; K is zero. Dissipation
-% requires zeeman-liouv, except for projected branches. A projected
-% dissipator acts on an alpha/beta coherence block, not a density. Its
-% swapped branch is S*conj(R)*S', where S transposes the bath indices.
-% parameters.bath_jumps uses support, operator, and rate; supported spin
-% descriptors are L+, L-, Lx, Ly, and Lz, or explicit ordered matrices.
-% Zero-rate jumps are omitted before closure checks; active split supports
-% and exterior jumps driving a frozen mean field are refused, except that
-% periodic_segments explicitly freezes the exterior and omits exterior jumps.
-% Projected H is the cell pair {left,right} of branch Hamiltonians, R is
-% the dissipator acting on column-vectorised bath coherence, and K is [].
-% cce_evolution takes them as {left,right,R}. A refocusing pulse swaps
-% the two branches and reverses the projected dissipator.
-% Conditional midpoint Hahn projection omits the isolated register terms:
-% their two scalar phases cancel exactly between equal swapped intervals.
-% parameters.cce.backend selects auto/direct/stock. The returned spin
-% system carries the generator data in its cce subfield: roundoff_bound,
-% backend, and operators, with projection_leakage and hamiltonian_norm for
-% projected generators. Master-equation cce.generator retains the physical
-% Hamiltonians, spin operators, and included jump pairs for completed
-% raw-task evidence.
-% cache is [] or the separate exact generator cache returned here.
-%
 % Parameters:
 %
-%   spin_system - retained subsystem returned by cce_subsystem
-%   parameters  - resolved native experiment and numerical options
-%   cache       - [] or the exact generator cache returned previously
+%   spin_system            - retained subsystem returned by cce_subsystem
+%
+%   parameters             - resolved native experiment settings
+%
+%   parameters.bath_jumps  - jumps specified by support, operator, and rate.
+%                            Operators are L+, L-, Lx, Ly, Lz, or explicit
+%                            matrices in support order
+%
+%   parameters.cce.backend - 'auto', 'direct', or 'stock'
+%
+%   cache                  - [] or the exact generator cache returned
+%                            previously
 %
 % Outputs:
 %
-%   H,R,K       - retained generators, or the projected branch pair in H
-%   spin_system - retained subsystem with the generator data in cce
+%   H           - retained Hamiltonian in rad/s or the projected pair
+%                 {left,right}
+%
+%   R           - GKSL dissipator in s^-1; for projected branches it acts on
+%                 column-vectorised bath coherence, not a density
+%
+%   K           - zero for conventional generators, [] for projected branches
+%
+%   spin_system - retained subsystem with roundoff_bound, backend, and
+%                 operators in cce, plus projection_leakage and
+%                 hamiltonian_norm for projected generators. For master
+%                 equations cce.generator retains the physical Hamiltonians,
+%                 spin operators, and included jump pairs for completed raw
+%                 tasks
+%
 %   cache       - exact-input generator cache with hit and miss counts
 %
+% Note: Conventional propagation uses L=H+1i*R+1i*K and exp(-1i*L*t).
+%       Dissipation requires zeeman-liouv except for projected branches.
+%
+% Note: Zero-rate jumps are omitted before closure checks. Active jumps with
+%       split support and exterior jumps driving a frozen mean field are
+%       rejected. The periodic_segments approximation freezes the exterior and
+%       omits exterior jumps.
+%
+% Note: For projected propagation cce_evolution takes {left,right,R}.
+%       Refocusing swaps the branches and replaces R by S*conj(R)*S', where S
+%       transposes the bath indices. Conditional midpoint Hahn projection
+%       omits isolated register terms because their scalar phases cancel over
+%       equal swapped intervals.
+%
 % ilya.kuprov@weizmann.ac.il
+%
+% <https://spindynamics.org/wiki/index.php?title=cce_generators.m>
 
 function [H,R,K,spin_system,cache]=cce_generators(spin_system,parameters,cache)
 
@@ -62,16 +75,21 @@ stale=intersect(fieldnames(spin_system.cce),{'roundoff_bound','backend','operato
 spin_system.cce=rmfield(spin_system.cce,stale);
 signature=struct('spin_system',spin_system,'parameters',parameters);
 if ~isempty(cache)&&isequaln(cache.signature,signature)
+
+    % Reuse all three generators and the associated spin system
     H=cache.H;
     R=cache.R;
     K=cache.K;
     spin_system=cache.spin_system;
     cache.hits=cache.hits+1;
     return
+
 end
 
 % Count resident jump operators before Hamiltonian or dissipator allocation
 if ~isempty(jumps)||(projected&&strcmp(spin_system.bas.formalism,'zeeman-liouv'))
+
+    % Estimate the dissipator workspace at the propagated dimension
     if projected
         n=db;
     else
@@ -84,6 +102,7 @@ if ~isempty(jumps)||(projected&&strcmp(spin_system.bas.formalism,'zeeman-liouv')
         end
     end
     memory_guard(spin_system,16*((12+3*numel(ids))*d^2+8*n^4+2*included*d^2));
+
 end
 
 % Preserve the canonical direct and independent stock construction paths
@@ -123,8 +142,13 @@ if projected
         % Resolve both directions of each retained pair
         [pair_index,tensors]=cce_pair_index(spin_system);
 
+        % Construct the bath fields coupled to the observed spin components
         for c=1:numel(observed)
+
+            % Resolve the three Cartesian components of this spin
             for a=1:3
+
+                % Embed the observed spin operator and accumulate its bath field
                 slot=3*(c-1)+a;
                 ops{slot}=embed(pauli_axis(spin_system.comp.mults(observed(c)),axes{a}),...
                                c,spin_system.comp.mults(observed));
@@ -137,17 +161,23 @@ if projected
                             b,spin_system.comp.mults(spin_system.cce.ids(numel(observed)+1:end)));
                     end
                 end
+
+                % Add the exterior mean field
                 for b=1:numel(spin_system.cce.configuration.exterior_ids)
                     field=field+eye(spin_system.cce.bath_dimension)*(...
                         tensors{1+pair_index(observed(c),spin_system.cce.configuration.exterior_ids(b))}(a,:)*...
                         spin_system.cce.configuration.exterior_expectations(b,:).');
                 end
                 fields{slot}=field;
+
             end
+
         end
 
         % Add the declared virtual-state correction to each conditional branch
         for branch=1:2
+
+            % Check the energy gaps and the overlap with the selected state
             state=vectors(:,selected(branch));
             gaps=energies(selected(branch))-energies;
             outside=setdiff(1:numel(energies),selected(branch));
@@ -158,6 +188,8 @@ if projected
             if 1-abs(state'*spin_system.cce.transition.(names{branch}))^2>second.overlap_tolerance
                 error('Transition overlap is below the explicit tolerance.');
             end
+
+            % Sum virtual transitions over pairs of coupling components
             correction=zeros(spin_system.cce.bath_dimension);
             for a=1:numel(fields)
                 for b=1:numel(fields)
@@ -174,6 +206,7 @@ if projected
             else
                 right=right+correction;
             end
+
         end
         left=(left+left')/2;
         right=(right+right')/2;
@@ -189,6 +222,7 @@ if projected
             R=sparse(R);
         end
     end
+
 elseif strcmp(spin_system.bas.formalism,'zeeman-liouv')
 
     % Column-major vectorisation fixes the transposes and the relaxation sign
@@ -196,7 +230,10 @@ elseif strcmp(spin_system.bas.formalism,'zeeman-liouv')
     H=kron(eye(d),ham)-kron(ham.',eye(d));
     [R,jump_records]=dissipator(spin_system,jumps,[],[]);
     K=zeros(size(H));
+
 else
+
+    % Use the Hilbert-space Hamiltonian without dissipative terms
     H=ham;
     R=zeros(size(H));
     K=zeros(size(H));
@@ -214,6 +251,8 @@ end
 
 % Retain the physical master-generator evidence with its completed raw task
 if exist('jump_records','var')
+
+    % Store the two Hamiltonians and the jump operators
     ha=ham;
     hb=ham;
     if projected
@@ -225,6 +264,7 @@ if exist('jump_records','var')
         'projected',projected,'h_alpha',ha,'h_beta',hb,'jumps',jump_records,...
         'vectorization','column','evolution','exp(-1i*L*t)',...
         'rate_units','s^-1','hamiltonian',meta);
+
 end
 
 % Cache only exact native inputs and the corresponding sequence auxiliaries
@@ -307,77 +347,121 @@ if strcmp(backend,'direct')
                 anisotropic=zeros(3);
             end
             switch strength
+
                 case 'full'
+
+                    % Retain the full Zeeman field above the numerical threshold
                     if abs(isotropic)<=system.tols.liouv_zero
                         isotropic=0;
                     end
                     field=anisotropic(3,:)+[0 0 isotropic];
+
                 case 'secular'
+
+                    % Subtract the reference frequency and retain the longitudinal field
                     isotropic=isotropic-system.inter.basefrqs(id);
                     if abs(isotropic)<=system.tols.liouv_zero
                         isotropic=0;
                     end
                     field(3)=anisotropic(3,3)+isotropic;
+
                 case 'ignore'
 
                     % No local Zeeman term retained
+
                 otherwise
+
+                    % Reject an unsupported Zeeman approximation
                     error('unvalidated direct Zeeman retention.');
+
             end
             for axis=1:3
+
+                % Accumulate the Zeeman contribution and its rounding scale
                 term=field(axis)*ops{n,axis};
                 H=H+term;
                 sum_norm=sum_norm+norm(term,'fro');
                 operations=operations+1;
+
             end
 
             % Apply the stock on-site quadratic retention convention
             tensor=system.cce.quadratic{id};
             strength=system.cce.quadratic_strength{id};
             switch strength
+
                 case 'strong'
 
                     % Keep the full symmetric traceless tensor
+
                 case 'secular'
+
+                    % Retain the secular part of the quadratic tensor
                     tensor=diag([-tensor(3,3)/2 -tensor(3,3)/2 tensor(3,3)]);
+
                 case 'zz'
+
+                    % Reject significant on-site terms under the zz approximation
                     if norm(tensor,2)>2*pi*system.tols.inter_cutoff
                         error('zz on-site quadratic retention is undefined by Spinach.');
                     end
                     tensor=zeros(3);
+
                 case 'ignore'
+
+                    % Omit the on-site interaction
                     tensor=zeros(3);
+
                 otherwise
+
+                    % Reject an unsupported quadratic approximation
                     error('unvalidated direct quadratic retention.');
+
             end
             for axis=1:3
+
+                % Contract the tensor with the spin operator products
                 for other=1:3
+
+                    % Accumulate the on-site term and its rounding scale
                     term=tensor(axis,other)*(ops{n,axis}*ops{n,other});
                     H=H+term;
                     sum_norm=sum_norm+norm(term,'fro');
                     operations=operations+dimension;
+
                 end
+
             end
 
         end
 
         % Sum each physical pair once, using combined ordered-cell tensors
         for k=n+1:numel(ids)
+
+            % Skip pairs internal to the observed subsystem in conditional mode
             if conditional&&observed(n)&&observed(k)
                 continue
             end
             tensor=tensors{1+pair_index(id,ids(k))};
             for axis=1:3
+
+                % Contract both Cartesian indices of the pair tensor
                 for other=1:3
+
+                    % Accumulate the pair term and its rounding scale
                     term=tensor(axis,other)*(ops{n,axis}*ops{k,other});
                     H=H+term;
                     sum_norm=sum_norm+norm(term,'fro');
                     operations=operations+dimension;
+
                 end
+
             end
+
         end
 
     end
+
 else
 
     % Remove an inherited basis before slicing immutable physical metadata
@@ -409,10 +493,13 @@ else
     sorted_dims=system.comp.mults(sorted_ids);
     [~,order]=ismember(ids,sorted_ids);
     if numel(ids)>1
+
+        % Permute the Hamiltonian into the requested spin order
         indices=reshape(1:dimension,fliplr(sorted_dims));
         indices=permute(indices,numel(ids)+1-fliplr(order));
         indices=indices(:);
         H=H(indices,indices);
+
     end
     sum_norm=norm(H,'fro');
     operations=dimension*numel(ids)^2;
@@ -421,18 +508,30 @@ end
 
 % Add static exterior mean fields after the common ordering is established
 if isfield(spin_config,'exterior_ids')
+
+    % Include the exterior field on each retained site
     for n=1:numel(ids)
+
+        % Sum fields from individual exterior spins
         for k=1:numel(spin_config.exterior_ids)
+
+            % Contract the pair tensor with the exterior spin expectation
             field=tensors{1+pair_index(ids(n),spin_config.exterior_ids(k))}*...
                   spin_config.exterior_expectations(k,:).';
             for axis=1:3
+
+                % Accumulate the field contribution and its rounding scale
                 term=field(axis)*ops{n,axis};
                 H=H+term;
                 sum_norm=sum_norm+norm(term,'fro');
                 operations=operations+dimension;
+
             end
+
         end
+
     end
+
 end
 
 % Report the unsymmetrised residual and a dimension/operation roundoff bound
@@ -496,17 +595,25 @@ for k=1:numel(jumps)
         continue
     end
     if ischar(jump.operator)
+
+        % Resolve a named spin operator on the jump site
         labels={'L+','L-','Lx','Ly','Lz'};
         fields={'p','m','x','y','z'};
         field=fields{strcmp(jump.operator,labels)};
         local=system.cce.local_operators{find(ids==jump.support,1)}.(field);
+
     else
+
+        % Use the supplied jump matrix
         local=jump.operator;
+
     end
 
     % Embed the declared jump and inspect conditional-manifold closure
     op=embed_jump(local,jump.support,ids,system.comp.mults(system.cce.ids));
     if projected
+
+        % Check that the jump and loss operators preserve both manifolds
         left=va'*op*va;
         right=vb'*op*vb;
         loss=op'*op;
@@ -516,9 +623,13 @@ for k=1:numel(jumps)
         if leakage>100*eps*d*norm(op,'fro')||loss_leakage>100*eps*d*norm(loss,'fro')
             error('cce:capability','A jump must preserve both projected manifolds.');
         end
+
     else
+
+        % Use the same jump operator on both sides
         left=op;
         right=op;
+
     end
 
     % Accumulate the GKSL gain and both anticommutator loss terms
@@ -676,5 +787,4 @@ if ~system.cce.direct_supported&&isfield(system.cce.configuration,'exterior_ids'
     error('exterior mean fields require validated pair-retention semantics.');
 end
 end
-
 
