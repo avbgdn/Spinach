@@ -65,6 +65,8 @@ context can compute. The accepted strings differ by context:
 | `.axis` | spinning axis as a normalised three-element vector, the direction about which the rotor turns | `singlerot`, `floquet`, `gridfree` |
 | `.max_rank` | maximum rotor harmonic (or Wigner D-function) rank retained; increase to convergence, a good first guess is the number of expected sidebands | `singlerot`, `floquet`, `gridfree` |
 | `.rate_outer`, `.rate_inner`, `.axis_outer`, `.axis_inner`, `.rank_outer`, `.rank_inner` | the same three quantities for each of the two rotors | `doublerot` |
+| `.potential` | orienting energy in kT units: e.g. `struct('L',2,'K',0,'c',1)` favours molecular Z along the director. Use unique even L ≥ 2, even K from 0 to L, real c; negative K partners are implicit. Requires molecular-frame tau_c and no sample spinning. | `gridfree` |
+| `.director_tilt` | director-to-field angle in radians, 0 to π, required only with a potential. Increase max_rank to converge both equilibrium and spectrum; see `sle_esr_pot_psi_1`. | `gridfree` |
 | `.tau_c` | rotational diffusion correlation times in seconds; a scalar for isotropic diffusion, a 3x3 matrix for anisotropic | `gridfree` |
 | `.serial` | true disables automatic parallelisation | `powder`, `singlerot`, `doublerot`, `floquet` |
 | `.sum_up` | 1 (default) returns the powder average, 0 returns a cell array of per-orientation answers | `powder`, `singlerot`, `doublerot`, `floquet` |
@@ -116,6 +118,34 @@ context on an imported mesh, needs five phantom pairs on the same pattern:
 `coil_ph`/`coil_st`.
 
 For imaging flow/diffusion with `parameters.deriv={'fourier'}` and polyadics enabled, `hydrodynamics` retains FFT derivative cores rather than dense matrices. These outputs and the inherited `v2fplanck` flow/diffusion generators are action-only: neither `inflate` nor `full` can materialise them. Disable polyadics when a sparse numeric operator is required. Tensor ordering, physical lengths, and products of first derivatives in `v2fplanck` are unchanged, including even-grid Nyquist treatment. The periodic finite-difference option is unchanged.
+
+### Distant dipolar fields in imaging
+
+For dipolar feedback, specify the signed equilibrium source densities in
+`inter.magnetisation` before `create` (one value in A/m per site).
+Set `parameters.needs={'ddf'}`, one integer frame label per site, and
+a local `rho_ref` corresponding to those densities. Choose the spatial
+response with `parameters.field`: `'grating'` uses the specified unit
+`direction` and axial `demag_factor`, `'periodic'` uses the Cartesian
+grid and `demag_factor`, and `'isolated'` uses the voxel boundary in
+vacuum. A prescribed linear map from voxel magnetisations in A/m to
+fields in tesla can describe a different probe response.
+
+`imaging` prepares the probes and spatial response once per context
+call and supplies the total state-dependent Hamiltonian in the ordinary
+`H` argument. All sites experience the longitudinal field; only sites
+in the source frame experience its transverse components. A site with zero
+source density can still respond and be detected. Request `needs={}` for
+a linear control on the same physical sample.
+
+Use `@crazed_ddf` for two ideal X pulses and whole-pitch kicks on a
+periodic one-axis grating. The Chen helix example moves the final unwinding
+kick into the receiver to measure the signed frequency shift. The molecular
+coherence filter `crazed` computes a different observable. For overlapping
+RF and gradients use `@ddf_sequence`; each waveform column addresses a site.
+The magnetic boundary is independent of molecular diffusion:
+`deriv={'faces','reflecting'}` or `{'faces','periodic'}` takes a voxel mask
+and one diffusivity or one per chemical substance. See `ddf_tracer`.
 
 ### What the context hands to the sequence
 
@@ -223,6 +253,21 @@ density-matrix diagonal and ignores `zqc_flag`). `coherence` and
 dimension instead of factoring the spatial part out, which throws for
 most spatial dimensions and masks the wrong elements when the combined
 row count happens to be a perfect square.
+
+For STMAS in a complete single-substance `zeeman-liouv` basis,
+`stmas_filter(spin_system,spin_idx,level_pairs)` builds the spin-space
+projector for ordered Zeeman level pairs. Unlike `coherence`, it can
+distinguish a central transition from satellites of the same order.
+Lift the projectors with the spatial identity. Give spin-space initial and
+detection states to `singlerot`; it lifts them and sets `parameters.spc_dim`.
+The `stmas` callback applies those projectors around finite excitation and
+conversion pulses and returns the complex shifted echo in direct-by-indirect order.
+Use distinct spectral widths: the indirect width is 9/17 times the
+rotor rate, whereas the direct width is the rotor rate. For a high-field
+powder shift diagnostic use `quad_iso_shift` with the signed Zeeman
+coefficient in Hz (`spin_system.inter.basefrqs(n)/(2*pi)`). `famn_conversion` compares signed transfer with squared overlap modulus per squared train length for
+finite-pulse MQ-to-CT conversion on separate design and validation sets. The
+time grid follows the rotor phase continuously across pulse boundaries.
 
 `dnp_freq_scan` honours the polyadic enable switch for `fp-gmres`, using FFT phase differentiation and a spin-sized Fourier-block preconditioner. Nonconverged implicit solves fail explicitly. `fp-backs` retains direct matrix solves, and LvN methods are unchanged. This is a CPU steady-state route, not GPU GMRES.
 

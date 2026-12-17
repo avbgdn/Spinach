@@ -12,6 +12,11 @@
 %     control      - control data structure described
 %                    in detail in the online manual
 %
+%                    Optional control.drift_weights is a column with one
+%                    finite non-negative real weight per drift. It requires
+%                    a full ensemble with equal counts per drift.
+%                    Do not combine it with control.ens_weights.
+%
 % Optional ensemble quadrature weights are supplied by control.ens_weights,
 % a map from the post-budget six-column catalogue to a nonnegative column.
 % For control.method='hades', positive iteration counts require the batch
@@ -19,6 +24,12 @@
 % hades_step (both in the input coordinates). Optional hades_groups and
 % hades_check maps give an integer training label and a logical monitor
 % selection per catalogue row, respectively; zero labels never train.
+%
+%                    Optional control.gamma_groups is a row with one positive
+%                    integer label per drift. For otherwise identical cases,
+%                    complex overlaps with the same label are averaged before
+%                    squaring. Requires terminal square fidelity, LBFGS or
+%                    RBFGS, and no trajectory penalty.
 %
 % Outputs:
 %
@@ -45,17 +56,20 @@ end
 % Show the banner 
 banner(spin_system,'optimcon');
 
+% Gate objectives use the squared normalised trace overlap
+gate_mode=isfield(control,'gate_targets');
+
 % Process fidelity type
 if isfield(control,'fidelity')
 
-    % Input validation
-    if ~ischar(control.fidelity)
-        error('control.fidelity must be a character string.');
-    end
-    
     % Absorb the input
     spin_system.control.fidelity=control.fidelity;
     control=rmfield(control,'fidelity');
+
+elseif gate_mode
+
+    % Supply the fixed gate fidelity when no measure was specified
+    spin_system.control.fidelity='square';
 
 else
 
@@ -279,128 +293,54 @@ else
 
 end
 
-% Process initial states
-if isfield(control,'rho_init')
-    
-    % Input validation
-    if ~iscell(control.rho_init)
-        error('control.rho_init must be a cell array of vectors.');
+% Validate gate targets or process the ordinary state pair lists
+if gate_mode
+
+    % Require Hilbert-space rectangles and a BFGS method
+    if (~strcmp(spin_system.bas.formalism,'zeeman-hilb'))||...
+       (~strcmp(spin_system.control.integrator,'rectangle'))||...
+       (~ismember(spin_system.control.method,{'lbfgs','rbfgs'}))
+        error(['control.gate_targets requires rectangle Hilbert-space '...
+               'propagation and a BFGS method.']);
     end
 
-    % In-depth checking
-    for n=1:numel(control.rho_init)
+    % Get the Hilbert dimension from the control operators
+    dim=size(spin_system.control.operators{1},1);
 
-        % Check the initial state in the selected formalism
-        switch spin_system.bas.formalism
+    % Use the generator Hermiticity tolerance relative to the identity norm
+    unit_tol=1e-10*sqrt(dim);
 
-            case {'sphten-liouv','zeeman-liouv'}
-
-                % Require a Liouville space column vector
-                if (~isnumeric(control.rho_init{n}))||(~iscolumn(control.rho_init{n}))
-                    error('control.rho_init must be a cell array of column vectors.');
-                end
-
-            case 'zeeman-hilb'
-
-                % Require a square density matrix
-                if (~isnumeric(control.rho_init{n}))||(size(control.rho_init{n},1)~=...
-                                                       size(control.rho_init{n},2))
-                    error('control.rho_init must be a cell array of square matrices.');
-                end
-
-            case 'zeeman-wavef'
-
-                % Require a wavefunction column
-                if (~isnumeric(control.rho_init{n}))||(size(control.rho_init{n},2)~=1)
-                    error('control.rho_init must be a cell array of column vectors.');
-                end
-
-            otherwise
-
-                % Reject unknown formalisms
-                error('unrecognised formalism specification.');
-
+    % Check each target for size, finite entries, and unitarity
+    for n=1:numel(control.gate_targets)
+        U=control.gate_targets{n};
+        if ~isfloat(U)||~isequal(size(U),[dim dim])||...
+           any(~isfinite(U),'all')||...
+           norm(U'*U-eye(dim),'fro')>unit_tol
+            error('each gate target must be unitary and match the Hilbert dimension.');
         end
-
     end
-    
+
+    % Store the validated gate targets
+    spin_system.control.gate_targets=control.gate_targets;
+    control=rmfield(control,'gate_targets');
+
+else
+
     % Absorb initial states
-    spin_system.control.rho_init=control.rho_init; 
+    spin_system.control.rho_init=control.rho_init;
     control=rmfield(control,'rho_init');
 
     % Inform the user
-    report(spin_system,[pad('Initial states per ensemble member',60) ...
+    report(spin_system,[pad('Initial states per ensemble member',60)...
                         int2str(numel(spin_system.control.rho_init))]);
 
-else
-
-    % Complain and bomb out
-    error('initial states must be supplied in control.rho_init field.');
-
-end
-
-% Process target states
-if isfield(control,'rho_targ')
-
-    % Input validation
-    if ~iscell(control.rho_targ)
-        error('control.rho_targ must be a cell array of vectors.');
-    end
-    
-    % In-depth checking
-    for n=1:numel(control.rho_targ)
-
-        % Check the target state in the selected formalism
-        switch spin_system.bas.formalism
-
-            case {'sphten-liouv','zeeman-liouv'}
-
-                % Require a Liouville space column vector
-                if (~isnumeric(control.rho_targ{n}))||(~iscolumn(control.rho_targ{n}))
-                    error('control.rho_targ must be a cell array of column vectors.');
-                end
-
-            case 'zeeman-hilb'
-
-                % Require a square density matrix
-                if (~isnumeric(control.rho_targ{n}))||(size(control.rho_targ{n},1)~=...
-                                                       size(control.rho_targ{n},2))
-                    error('control.rho_targ must be a cell array of square matrices.');
-                end
-
-            case 'zeeman-wavef'
-
-                % Require a wavefunction column
-                if (~isnumeric(control.rho_targ{n}))||(size(control.rho_targ{n},2)~=1)
-                    error('control.rho_targ must be a cell array of column vectors.');
-                end
-
-            otherwise
-
-                % Reject unknown formalisms
-                error('unrecognised formalism specification.');
-
-        end
-
-    end
-
-    % Source-target pair consistency
-    if numel(control.rho_targ)~=numel(spin_system.control.rho_init)
-        error('control.rho_targ must have the same size as control.rho_init');
-    end
-
     % Absorb target states
-    spin_system.control.rho_targ=control.rho_targ; 
+    spin_system.control.rho_targ=control.rho_targ;
     control=rmfield(control,'rho_targ');
 
     % Inform the user
-    report(spin_system,[pad('Target states per ensemble member',60) ...
+    report(spin_system,[pad('Target states per ensemble member',60)...
                         int2str(numel(spin_system.control.rho_targ))]);
-
-else
-
-    % Complain and bomb out
-    error('target states must be supplied in control.rho_targ field.');
 
 end
 
@@ -530,12 +470,6 @@ end
 % Process dead time
 if isfield(control,'dead_time')
 
-    % Input validation
-    if (~isnumeric(control.dead_time))||(~isreal(control.dead_time))||...
-       (~isscalar(control.dead_time))||(control.dead_time<0)
-        error('control.dead_time must be a non-negative real number.');
-    end
-    
     % Absorb dead time
     spin_system.control.dead_time=control.dead_time;
     control=rmfield(control,'dead_time');
@@ -646,11 +580,6 @@ end
 
 % Process Bloch-Siegert settings
 if isfield(control,'bsiegert')
-    
-    % Input validation
-    if (~islogical(control.bsiegert))||(~isscalar(control.bsiegert))
-        error('control.bsiegert must be a logical scalar.');
-    end
     
     % Absorb the switch
     spin_system.control.bsiegert=control.bsiegert;
@@ -840,7 +769,13 @@ if isfield(control,'amplitudes')
     % Store the profile (validated in grape_phase)
     spin_system.control.amplitudes=control.amplitudes;
     control=rmfield(control,'amplitudes');
- 
+
+end
+
+% Store the optional quadrature weights in drift order
+if isfield(control,'drift_weights')
+    spin_system.control.drift_weights=double(control.drift_weights);
+    control=rmfield(control,'drift_weights');
 end
 
 % Process freeze mask
@@ -1219,6 +1154,15 @@ else
                              ',' num2str(max(spin_system.control.l_bound(:)),'%+.9g') ']']);
 end
 
+% Count targets for correlated ensemble construction
+if gate_mode
+    target_count=numel(spin_system.control.gate_targets);
+    target_kind='gate target';
+else
+    target_count=numel(spin_system.control.rho_init);
+    target_kind='state pair';
+end
+
 % Process ensemble correlations
 if isfield(control,'ens_corrs')
 
@@ -1227,7 +1171,8 @@ if isfield(control,'ens_corrs')
         error('control.ens_corrs must be a cell array of character strings.');
     end
     for n=1:numel(control.ens_corrs)
-        if ~ismember(control.ens_corrs{n},{'rho_ens','rho_drift','power_drift'})
+        if ~ismember(control.ens_corrs{n},{'rho_ens','rho_drift',...
+                                           'power_drift','dist_drift'})
             error('control.ens_corrs contains an unknown ensemble correlation setting')
         end
     end
@@ -1235,12 +1180,18 @@ if isfield(control,'ens_corrs')
         error('rho_ens cannot be combined with other ensemble correlations.');
     end
     if ismember('rho_drift',control.ens_corrs)&&...
-       (numel(spin_system.control.rho_init)~=spin_system.control.ndrifts)
-        error('rho_drift correlation needs one state pair per drift.');
+       (target_count~=spin_system.control.ndrifts)
+        error('rho_drift correlation needs one %s per drift.',target_kind);
     end
     if ismember('power_drift',control.ens_corrs)&&...
        (numel(spin_system.control.pwr_levels)~=spin_system.control.ndrifts)
         error('power_drift correlation needs one power level per drift.');
+    end
+
+    % Check the size of the drift-linked distortion ensemble
+    if ismember('dist_drift',control.ens_corrs)&&...
+       (size(spin_system.control.distortion,1)~=spin_system.control.ndrifts)
+        error('dist_drift correlation needs one distortion row per drift.');
     end
 
     % Absorb ensemble correlations
@@ -1545,15 +1496,38 @@ if isfield(control,'parameters')
     report(spin_system,'control.parameters received without parsing.');
 end
 
+% Consume physical gamma-group identifiers before checking for extra fields
+if isfield(control,'gamma_groups')
+
+    % Grouping requires terminal squared overlap and first derivatives
+    if ~strcmp(spin_system.control.fidelity,'square')||...
+       ~ismember(spin_system.control.method,{'lbfgs','rbfgs'})||...
+       ~strcmp(spin_system.control.fid_type,'terminal')
+        error('gamma_groups requires terminal square fidelity and a first-derivative method.');
+    end
+
+    % Exclude trajectory penalties from the grouped objective
+    if ~isempty(spin_system.control.traj_pen)
+        error('Spinach:optimcon:gammaTrajectoryPenalty',...
+              'gamma_groups does not support trajectory penalties.');
+    end
+
+    % Number the distinct drift labels consecutively
+    [~,~,spin_system.control.gamma_groups]=unique(control.gamma_groups);
+    control=rmfield(control,'gamma_groups');
+
+end
+
 % Build the ensemble case catalog
 [spin_system.control.catalog,...
- spin_system.control.ens_sizes]=ens_catalog(spin_system.control);
+ spin_system.control.ens_sizes,...
+ case_weights]=ens_catalog(spin_system.control);
 n_cases=size(spin_system.control.catalog,1);
 
-% Match the state pair list to the correlated ensemble
+% Match the state pairs or gate targets to the correlated ensemble
 if ismember('rho_ens',spin_system.control.ens_corrs)&&...
-   (numel(spin_system.control.rho_init)~=prod(spin_system.control.ens_sizes(2:end)))
-    error('rho_ens correlation needs one state pair per ensemble member.');
+   (target_count~=prod(spin_system.control.ens_sizes(2:end)))
+    error('rho_ens correlation needs one %s per ensemble member.',target_kind);
 end
 
 % Compile quadrature weights on the catalogue actually selected by the budget
@@ -1572,6 +1546,11 @@ if isfield(control,'ens_weights')
 
     % Absorb the weights
     weights=double(weights);
+
+elseif isfield(spin_system.control,'drift_weights')
+
+    % Use the drift quadrature in the same reduction as catalogue maps
+    weights=case_weights;
 
 else
 
@@ -1639,6 +1618,13 @@ if ~isempty(unparsed)
         report(spin_system,['ERROR: unrecognised or mismatched option - ' unparsed{n}]);
     end
     error('there are problems with the control structure.');
+end
+
+% Index each retained row by gamma group and all non-drift coordinates
+if isfield(spin_system.control,'gamma_groups')
+    group_catalogue=spin_system.control.catalog;
+    group_catalogue(:,2)=spin_system.control.gamma_groups(group_catalogue(:,2));
+    [~,~,spin_system.control.gamma_groups]=unique(group_catalogue,'rows');
 end
 
 % Report the weighted full-ensemble size
@@ -1768,6 +1754,100 @@ if ~isstruct(spin_system)
 end
 if ~isstruct(control)
     error('control must be a structure.');
+end
+if isfield(control,'fidelity')&&(~ischar(control.fidelity))
+    error('control.fidelity must be a character string.');
+end
+if isfield(control,'dead_time')
+    if (~isnumeric(control.dead_time))||(~isreal(control.dead_time))||...
+       (~isscalar(control.dead_time))||(control.dead_time<0)
+        error('control.dead_time must be a non-negative real number.');
+    elseif isfield(control,'gate_targets')&&(control.dead_time~=0)
+        error('Spinach:optimcon:gate_dead_time',...
+              'control.dead_time must be zero for gate targets.');
+    end
+end
+if isfield(control,'bsiegert')
+    if (~islogical(control.bsiegert))||(~isscalar(control.bsiegert))
+        error('control.bsiegert must be a logical scalar.');
+    elseif isfield(control,'gate_targets')&&control.bsiegert
+        error('Spinach:optimcon:gate_bsiegert',...
+              'control.bsiegert must be false for gate targets.');
+    end
+end
+if isfield(control,'gate_targets')
+    if isfield(control,'fidelity')&&(~strcmp(control.fidelity,'square'))
+        error('control.fidelity must be square for gate targets.');
+    end
+    forbidden={'rho_init','rho_targ','phase_cycle','keyholes','traj_pen',...
+               'traj_opts','prefix','suffix','steady','fid_type','plotting',...
+               'gamma_groups'};
+    for k=1:numel(forbidden)
+        if isfield(control,forbidden{k})
+            error('control.%s cannot be used with control.gate_targets.',...
+                  forbidden{k});
+        end
+    end
+    if (~iscell(control.gate_targets))||isempty(control.gate_targets)||...
+       (~isvector(control.gate_targets))
+        error(['control.gate_targets must be a nonempty cell vector '...
+               'of unitary matrices.']);
+    end
+else
+    if ~isfield(control,'rho_init')
+        error('initial states must be supplied in control.rho_init field.');
+    end
+    if ~isfield(control,'rho_targ')
+        error('target states must be supplied in control.rho_targ field.');
+    end
+    state_fields={'rho_init','rho_targ'};
+    for k=1:numel(state_fields)
+        states=control.(state_fields{k});
+        switch spin_system.bas.formalism
+            case 'zeeman-hilb'
+                if (~iscell(states))||...
+                   any(~cellfun(@(x)isnumeric(x)&&ismatrix(x)&&...
+                                    (size(x,1)==size(x,2)),states(:)))
+                    error('control.%s must be a cell array of square matrices.',...
+                          state_fields{k});
+                end
+            case {'sphten-liouv','zeeman-liouv','zeeman-wavef'}
+                if (~iscell(states))||...
+                   any(~cellfun(@(x)isnumeric(x)&&iscolumn(x),states(:)))
+                    error('control.%s must be a cell array of column vectors.',...
+                          state_fields{k});
+                end
+            otherwise
+                error('unrecognised formalism specification.');
+        end
+    end
+    if numel(control.rho_targ)~=numel(control.rho_init)
+        error(['control.rho_init and control.rho_targ must contain '...
+               'equal numbers of states.']);
+    end
+end
+if isfield(control,'drift_weights')
+    if isfield(control,'ens_weights')
+        error('specify either drift_weights or ens_weights, not both.');
+    end
+    weights=control.drift_weights;
+    if (~isfield(control,'drifts'))||(~isnumeric(weights))||...
+       (~iscolumn(weights))||(~isreal(weights))||...
+       (numel(weights)~=numel(control.drifts))||...
+       any(~isfinite(weights))||any(weights<0)
+        error('Spinach:optimcon:badDriftWeights',...
+              ['control.drift_weights must be a column of finite '...
+               'non-negative real weights, one per drift.']);
+    end
+end
+if isfield(control,'gamma_groups')&&isfield(control,'drifts')
+    groups=control.gamma_groups;
+    if (~isnumeric(groups))||(~isreal(groups))||(~isrow(groups))||...
+       (numel(groups)~=numel(control.drifts))||any(~isfinite(groups))||...
+       any(groups<1)||any(mod(groups,1)~=0)
+        error(['control.gamma_groups must be a row of positive integer '...
+               'labels, one per drift.']);
+    end
 end
 for name={'ens_weights','hades_groups','hades_check'}
     key=name{1};

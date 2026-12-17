@@ -52,7 +52,8 @@ Legal `sys.disable` entries, anything else being an error: `'pt'` (non-interacti
 `'symmetry'`, `'krylov'`, `'clean-up'`, `'hygiene'` (start-up health checks),
 `'dss'`, `'expv'`, `'trajlevel'`, `'merge'`, `'colorbar'`, `'asyredf'`. Legal
 `sys.enable` entries: `'zte'` (zero track elimination, off by default), `'gpu'`, `'op_cache'`, `'ham_cache'`, `'prop_cache'`,
-`'greedy'`, `'paranoia'` (tight tolerances), `'cowboy'` (loose
+`'affix'` (Windows R2026b local worker affinity workaround), `'greedy'`,
+`'paranoia'` (tight tolerances), `'cowboy'` (loose
 tolerances), `'polyadic'`, `'sodd'` (spin-orbit corrections to dipolar
 couplings). With `'polyadic'` enabled, `v2fplanck` supports scalar and voxel-wise velocities; spin-space Kronecker extension preserves prefactors by nesting affixed polyadics.
 
@@ -209,6 +210,13 @@ coordinates in angstrom, using free-particle magnetogyric ratios;
 **gauss** and is the one to use when an electron is involved. `conmat(xyz,r0)`
 builds a sparse logical connectivity matrix; `nearest_spin` and `dihedral` are geometry
 helpers.
+
+For a distant dipolar imaging experiment, `inter.magnetisation` is a
+row of signed equilibrium magnetisation densities in A/m, in isotope-list
+order. It is independent of `inter.chem.concs` and of receive-coil
+sensitivity. A calibrated total for equivalent sites is divided among
+those sites. Changing the material means rebuilding the system. Switch
+feedback off on the same sample with the imaging request `needs={}`.
 
 ## Magnetic susceptibility and paramagnetic shifts
 
