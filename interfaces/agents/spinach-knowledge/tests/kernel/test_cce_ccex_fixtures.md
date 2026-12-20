@@ -27,7 +27,7 @@ result=test_cce_ccex_fixtures()
 
 **Outputs**
 
-- `result` — standard test-harness result with checks, pass/fail status, and diagnostics. Printed numerical metrics are not additional result fields.
+- `result` — test-harness result with checks and diagnostics. On direct return, `result.status` remains `RUNNING`; `result.failures` lists failed checks and is empty if all passed. Use `run_tests` for final status; it prints `FAIL` for failed tests and throws an error if any selected test fails. Printed numerical metrics are not additional result fields.
 
 ## References
 
@@ -35,6 +35,8 @@ result=test_cce_ccex_fixtures()
 
 ## Native interface
 
-Uses `clexpn` with `@free_evolution` or `@hahn_echo` and projected expansion policy. Physical support is looked up in `diagnostics.clusters`; raw responses and numerical bounds remain in `diagnostics.raw` and `diagnostics.reduction`. Every pinned CCEX complex-trace comparison is retained.
+Uses `clexpn` with `@free_evolution` or `@hahn_echo` and projected expansion policy. Physical support is looked up in `diagnostics.clusters`; raw responses and numerical bounds remain in `diagnostics.raw` and `diagnostics.reduction`.
 
 Pinned external JSON traces remain unchanged. Receiver conversion is explicit: CCEX Hahn spin-manifold overlaps are conjugated to the fixed physical receiver; FID references are unchanged. Raw-subset and final complex comparisons use the same convention.
+
+Raw and final comparisons require matching trace, validity mask, and bound dimensions, valid samples throughout, finite values, and finite non-negative bounds. Each complex sample must lie within its own numerical bound plus half a printed unit per real and imaginary component (complex allowance √2 × 0.5 × 10⁻¹⁰). Maximum errors are diagnostic only.
