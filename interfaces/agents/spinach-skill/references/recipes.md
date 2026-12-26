@@ -497,7 +497,9 @@ explicit `inter.chem.reactions` loss records with named singlet/triplet
 selectors (or their `jones-hore-` variants), electron indices, and numeric
 rates. Exactly one singlet-selector record defines the initial pair and
 yield prefactor in `rydmr`; all records must have empty products for this
-full-space resolvent (tracked products use time-domain propagation). The
+full-space resolvent (tracked products use time-domain propagation).
+A nonzero BiCG flag raises `Spinach:rydmr:solverFailure`; do not interpret
+a failed orientation as zero yield. The
 exponential and selector routes must not be
 mixed. See [relaxation](relaxation.md#chemical-kinetics) for record syntax. Yield anisotropy uses `powder` with
 `parameters.sum_up=0`, returning per-orientation yields plus the grid structure
@@ -636,6 +638,8 @@ The Barros water example calls `imaging` with `@crazed_echo` for the four finite
 For phase-insensitive gate control, supply a nonempty cell vector of Hilbert-sized unitary matrices in `control.gate_targets` instead of state pairs. Use `rho_drift` for one target per drift or `rho_ens` for one per ensemble member. Rectangle slices and LBFGS or RBFGS are required. The terminal fidelity is the squared normalised trace overlap; `control.fidelity` need not be supplied. Phase and Cartesian wrappers return values and gradients, not gate Hessians.
 See `SORDOR/sordor_phase.m` for a phase-only example with an offset-specific target gate.
 
+For the 87Rb probe fit in `kernel_from_87rb`, use 50 samples per XiX half-block at 100 ns spacing. Count edges in samples: delaying the reference by even one sample at each reversal changes the causal FIR fit. The saved `kernel_87rb.mat` contains 40 complex taps with unit DC gain and the sampling interval in seconds.
+
 Use `rotor_rf` for sampled complex RF gains, with `dist_drift` to link each map to its physical drift.
 For heteronuclear rotor drifts, give `mas_drifts` ordered numerical frames. On a
 uniform grid the drift stack alone suffices; on a non-uniform grid request the
@@ -649,7 +653,11 @@ column in drift order. Use the full catalogue and equal replication per drift.
 The same normalised case weights apply to fidelity, derivatives, and averaged
 forward trajectories, but not to ordinary waveform penalties. Do not combine drift weights with an `ens_weights` map.
 
+For root-sigmoidal amplifier compression, use `@(w)amp_root(w,sat_lvls,s)` with one saturation level in rad/s and one positive integer sharpness per X,Y pair. Check sharp transitions at the knee: the tangential gain is `2^(-1/s)` and the radial gain is half that, independent of the saturation level.
+
 For measured transmit fields, pass a distortion handle `@(w)rf_gain(w,gain)` with one complex row per X,Y channel pair and one column per waveform node. For a spinning sample, sample the map at the same rotor phases as the drift; apply any receive or sample-density weight to the objective, not to the RF waveform.
+
+For single-pole filtering with `@(w)spf(w,p)`, supply one stable pole per X,Y pair. A zero pole passes that pair unchanged, so it can leave one channel unfiltered while the others ring down.
 
 `optimal_control/state_transfer_pro.m` is the full pattern: build the system,
 normalise initial and target states, collect control and offset operators,
@@ -675,7 +683,11 @@ spin_system=optimcon(spin_system,control);
 pulse=fmaxnewton(spin_system,@grape_xy,guess);
 ```
 
+For a soft quadratic target on selected waveform samples, set the corresponding `SNS` lower and upper bounds equal. The curvature persists at the target. With paired Cartesian controls and a zero `SNSA` ceiling, the penalty is equivalent to `NS`, even at zero amplitude.
+
 For terminal squared overlap, supply `control.gamma_groups` as a row of positive integer drift labels (for example, `[3 3]` for two drifts in one group). In contrast, optional `control.drift_weights` is a column (for example, `[1;2]`). Cases interfere only when the label and all non-drift catalogue coordinates match. Grouped objectives support first-derivative methods, not Hessians or trajectory penalties. Cooperative impurity gradients still use linear auxiliary overlaps. Diagnostic plots display individual squared overlaps, not complex amplitudes.
+
+For one-sided `SNS` penalties, set `control.l_bound=-Inf` or `control.u_bound=Inf` on the unconstrained side. For `SNSA`, only the scalar ceiling limits amplitude; `Inf` leaves it unconstrained.
 
 For tied pulse repetitions, initialise the full timing and drift sequence
 with `optimcon`, then call `fmaxnewton(spin_system,@grape_repeat,guess)` with

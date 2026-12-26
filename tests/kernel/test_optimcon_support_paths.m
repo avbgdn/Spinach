@@ -49,6 +49,18 @@ result=test_close(result,'penalty NS gradient',grad_ns,grad_ns_ref,1e-14,1e-14,.
 result=test_close(result,'penalty NS Hessian',hess_ns,hess_ns_ref,1e-14,1e-14,...
                   'NS penalty Hessian is a scaled identity matrix');
 
+% Leave opposite sides open at successive time points
+[pen_sns,grad_sns,hess_sns]=penalty([2 -3],'SNS',[-Inf -1],[1 Inf]);
+result=test_true(result,'SNS open bounds',pen_sns==2.5&&isequal(grad_sns,[1 -2])&&...
+                 isequal(hess_sns,eye(2)),...
+                 'Only the finite ceiling and floor contribute to the spillout');
+
+% Leave the amplitude unconstrained
+[pen_snsa,grad_snsa,hess_snsa]=penalty([3;4],'SNSA',0,Inf);
+result=test_true(result,'SNSA open ceiling',pen_snsa==0&&all(grad_snsa==0,'all')&&...
+                 all(hess_snsa==0,'all'),...
+                 'An infinite amplitude ceiling gives zero penalty and derivatives');
+
 % Check the spillout penalty against explicit clipping residuals
 [pen_sns,grad_sns,hess_sns]=penalty(waveform,'SNS',-1,1);
 spill_hi=max(waveform-1,0);
@@ -65,6 +77,11 @@ result=test_close(result,'penalty SNS gradient',grad_sns,grad_sns_ref,1e-14,1e-1
                   'SNS penalty gradient is twice the clipping residual divided by the number of time points');
 result=test_close(result,'penalty SNS Hessian',hess_sns,hess_sns_ref,1e-14,1e-14,...
                   'SNS penalty Hessian is diagonal on points outside the bounds');
+
+% Contrast coincident bounds with ordinary spillout edges
+[~,~,hess_sns]=penalty([0 1 -1 2],'SNS',[0 -1 -1 0],[0 1 1 0]);
+result=test_close(result,'SNS coincident bounds',hess_sns,diag([0.5 0 0 0.5]),0,0,...
+                  'a zero-width interval retains quadratic curvature at its minimum');
 
 % Check the derivative norm-square gradient by finite differences
 [pen_dns,grad_dns,hess_dns]=penalty(waveform,'DNS',-10,10);
@@ -112,6 +129,11 @@ result=test_close(result,'penalty SNSA gradient',grad_snsa,grad_snsa_ref,1e-14,1
                   'SNSA penalty gradient must match the Cartesian radial projection');
 result=test_close(result,'penalty SNSA Hessian finite diff',hess_snsa,hess_snsa_ref,1e-6,1e-6,...
                   'SNSA penalty Hessian must match centred finite differences of its gradient');
+
+% Check the norm-square limit at zero and non-zero amplitude
+[~,~,hess_snsa]=penalty([0 3;0 4],'SNSA',-1,0);
+result=test_close(result,'SNSA zero ceiling',hess_snsa,eye(4),0,0,...
+                  'a zero ceiling gives norm-square curvature in both quadratures');
 
 % Check trapezium derivative matrices against centred finite differences
 S=pauli(2);
