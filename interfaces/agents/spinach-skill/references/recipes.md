@@ -120,6 +120,8 @@ plot_2d(spin_system,-real(spectrum),parameters,20,[0.01 0.1 0.01 0.1],2,256,6,'b
 
 The leading minus is the NOESY sign convention; HSQC-type spectra omit it.
 
+For a double-quantum F1 and single-quantum F2 on the same channel, as in `crazed_test`, keep the scalar carrier offset for acquisition. Before calling `plot_2d`, set `parameters.offset=[2*parameters.offset parameters.offset]` to restore the carrier contribution for each coherence order.
+
 ## Liquid-state NMR, heteronuclear 2D
 
 `nmr_liquids/hsqc_strychnine.m` differs in two ways: echo/antiecho rather than
@@ -163,7 +165,9 @@ Start from the `_simple` file, confirm peak positions, then swap in
 `protein()`. Three-dimensional experiments return four quadrature components
 (`fid.pos_pos`, `pos_neg`, `neg_pos`, `neg_neg`), transformed along F3, then
 F2, then F1, and plotted with `plot_3d`. RNA is the same pattern with
-`nuclacid()`, see `nmr_nucleic/rna_hsqc_theo.m`.
+`nuclacid()`, see `nmr_nucleic/rna_hsqc_theo.m`. Set `parameters.J` to the
+target one-bond coupling in Hz, not half of it: at 90 Hz the HSQC echoes
+suppress transfer for an isolated 180 Hz C–H pair.
 
 For the measured data in `hnco_ubiquitin_expt.m`, each indirect axis
 interleaves quadrature partners. Reshape each such axis into component
@@ -422,6 +426,10 @@ in `inter.coordinates`. The example uses no spin-orbit correction. To include
 the approximate g-tensor correction, set `sys.enable={'sodd'}` before
 `create`. The assumptions string is `'deer'`.
 
+Both `hard_3_pulse_deer_cu.m` and `ridme_cu_nitroxide.m` use this correction
+for the Cu(II)–nitroxide pair. The separate analytical DEER estimate uses
+the product of the isotropic g values instead.
+
 ```matlab
 sys.isotopes={'E','E'};
 inter.zeeman.eigs{1}=[<gxx> <gyy> <gzz>];  inter.zeeman.euler{1}=[<a> <b> <g>];
@@ -448,6 +456,12 @@ chemistries, `hard_3_pulse_deer_exchange.m` when exchange coupling matters,
 relaxation-induced and single-frequency alternatives.
 
 ## DNP
+
+For a microwave-only check of `solid_effect`, use `g=parameters.mw_pwr/4`
+and `omega=parameters.nuclear_frq`. With positive `omega` and zero static
+term, compare the electron raising coherence shift from `kb_third_order`
+with the expansion of `omega-sqrt(omega^2+4*g^2)` for small `g/omega`.
+The cubic inverse-frequency correction reduces the leading shift in magnitude.
 
 `dnp_sol/solid_effect_freq_scan_1.m` scans the microwave frequency at one
 crystal orientation using the `crystal` context with `@dnp_freq_scan`, an
@@ -485,7 +499,9 @@ free-electron frequency in rad/s, not to zero when the two differ.
 initial state is two-spin longitudinal order on the former parahydrogen
 protons, `state(spin_system,{'Lz','Lz'},{<spin a>,<spin b>})`, and the sequence
 is `@hp_acquire` with a small `parameters.pulse_angle` in radians.
-`altadena_propanal.m` is the low-field variant. `sabre_pyridine.m` is the most
+`altadena_propanal.m` assumes adiabatic transfer from low field. For its positive
+coupling and shift ordering, use the β₁α₄ deviation projector, with negative
+two-spin longitudinal order. `sabre_pyridine.m` is the most
 instructive file here because it does field cycling explicitly: create at the
 polarisation field, start from `singlet(spin_system,<hydride a>,<hydride b>)`,
 evolve, disconnect the hydrides with `decouple`, split the Hamiltonian with
@@ -534,7 +550,9 @@ R1=-(Lz'*R*Lz)/(Lz'*Lz);  R2=-(Lp'*R*Lp)/(Lp'*Lp);
 
 Mechanisms one at a time: `dd_relaxation_1.m`, `dd_csa_xcorr_1.m`,
 `quad_relaxation_1.m`, `scalar_relaxation_1.m`. TROSY selection is
-`trosy_nh.m`; measurement experiments are `inv_rec_1.m` and
+`trosy_nh.m`. For nuclear `inter.zeeman.eigs`, negate shielding deviations
+to obtain chemical shift deviations; the sign sets the CSA–dipolar
+interference in the two branches. Measurement experiments are `inv_rec_1.m` and
 `cpmg_echo_train.m`; beyond Redfield theory, `sle_solid_limit.m`. Correlation
 functions from molecular dynamics are in `relaxation_theory/from_md`.
 
@@ -911,7 +929,10 @@ other than `sys.magnet` from the kernel: build `H=H0+B*Z` with `H0` the
 labframe Hamiltonian minus the unit-field Zeeman operator and `Z` from
 `hamiltonian(assume(spin_system,'labframe','zeeman'))`, then
 `rho=equilibrium(spin_system,H)` and `real(hdot(coil,rho))`, rather than
-re-deriving Boltzmann populations from `eig`. The case studies reproduce the
+re-deriving Boltzmann populations from `eig`. In `dimer_exchange_types.m`, set
+unit spin-phonon amplitudes between adjacent projections in the coupled
+singlet–triplet basis and transform back to the product basis for `crystal`;
+a product-basis mask would decouple the singlet. The case studies reproduce the
 figures of arXiv:2609.16352 with that paper's axis limits, colours, and state
 counts: the Mn trimer scripts run in the paper's 16-state and 26-state
 effective bases from `mn3_trimer_basis.m` (common eigenstates of the isotropic
@@ -972,7 +993,9 @@ decay, vacuum Rabi splitting, transmons, STIRAP and NV centres
 rather than an experiment is in question: `strong_coupling.m` and
 `roof_effect.m` for second-order spectra, `state_spaces_1.m` for
 correlation-order dynamics and the bypass route that assembles `L=H+1i*R` by
-hand instead of using a context, and the symmetry and state-space restriction
+hand instead of using a context. Keep all coherence orders in that IK-1 basis
+until Redfield integration is complete: dipolar terms couple +1 to other orders
+and back. See the symmetry and state-space restriction
 files for basis-truncation behaviour. `extremes/high_symmetry_1.m` needs tens
 of cores and over a hundred gigabytes; `nmr_stochastic/snmr_strychnine.m`
 requires a GPU.

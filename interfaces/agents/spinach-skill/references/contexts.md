@@ -432,6 +432,8 @@ build their own generators and take no `H,R,K`.
 parameter idiom, from `phase_enc_2d`: `t_echo` (seconds), `pe_grad_amp` and
 `ro_grad_amp` (T/m), `pe_grad_dur` and `ro_grad_dur` (seconds), `image_size`,
 and the optional `diff_g_amp`.
+For `press_2d`, supply calibrated 90- and 180-degree waveforms. Reuse them
+for `press_voxel_2d`: the diagnostic halves the second pulse durations itself.
 To audit a diffusion waveform independently of propagation, pass its signed
 XYZ gradient endpoints (T/m) and interval durations (s) to `diff_btensor`.
 Check the residual dephasing at the echo before interpreting the tensor.
@@ -560,6 +562,11 @@ All nine `plot_2d` arguments are mandatory. `delta` is a four-vector
 ```matlab
 plot_2d(spin_system,real(spectrum),parameters,20,[0.02 0.2 0.02 0.2],2,256,6,'both');
 ```
+
+For homonuclear multiple-quantum spectra, keep the simulation offsets
+equal. In a plotting copy of `parameters`, multiply the F1 offset by the
+coherence order evolving during the indirect period (see `mqs_propanol`).
+Leave the single-quantum F2 offset unchanged.
 
 `plot_2d` transposes internally and reverses both axes, so the F2-in-dimension-1
 convention above comes out the right way round. In `slice_2d`, clicking a point selects a row for the F1 trace and a column for the F2 trace. Related plotters:

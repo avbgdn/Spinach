@@ -113,6 +113,9 @@ nuclear quadrupolar couplings by the ratio of `Q/(2I(2I-1))`. It wipes, with a
 warning, quadratic couplings that cannot be transferred (an isotope without a
 tabulated quadrupole moment, electron zero-field splitting) and higher-order
 couplings, and refuses a source isotope with zero magnetogyric ratio.
+For example, `maz_noesy_1` starts with 14N scalar couplings in Hz and uses
+`[sys,inter]=isoswap(sys,inter,4,'15N')` before `create` to reverse the sign
+and rescale the magnitude of the nitrogen–proton couplings only.
 
 `isot2elem({'1H','13C','35Cl'})` returns `{'H','C','Cl'}`, retaining the input
 cell-array shape and order. It strips digits only, without an isotope lookup;
@@ -433,7 +436,7 @@ hertz, not rad/s, however large the numbers look.
   per entry in `elements`, computed at the same level of theory. The header of
   `g2spinach.m` tabulates TMS absolute shieldings for GIAO and CSGT with B3LYP
   and HF at 6-31G* and 6-311+G(2d,p). Ignored in EPR mode.
-- `options.min_j` — J-coupling threshold in Hz.
+- `options.min_j` — minimum absolute pair J in Hz, inclusive. Take the magnitude of the sum of both off-diagonal entries; discard both only below the minimum.
 - In EPR mode each direction stores half the full hyperfine tensor `A` in Hz.
   The entry survives if `norm(A,'fro')/2>=options.min_hfc`. Set
   `options.min_hfc=desired_physical_cutoff/2` for a cutoff on the full norm.
@@ -761,7 +764,7 @@ Reaction-bearing systems bypass spin-only symmetry factorisation in `reduce`: ch
 
 ### Two-stage chemistry histories
 
-`diels_alder_zmag`, `diels_alder_spec`, and `reacting_nmr` put true initial concentrations in `chem.concs`, trace spins for their LG4 concentration histories, and compile the full additive maps once for the two-point spin steps. Embed the prescribed history into unit coordinates when evaluating `K(t,eta)`; initialise spin magnetisation with weighted `state`, add `unit_state`, and detect with unweighted `coil_state`. Do not multiply the initial state by the concentrations a second time.
+`diels_alder_zmag`, `diels_alder_spec`, and `reacting_nmr` put true initial concentrations in `chem.concs`, trace spins for their LG4 concentration histories, and compile the full additive maps once for the two-point spin steps. Embed the prescribed history into unit coordinates when evaluating `K(t,eta)`; initialise spin magnetisation with weighted `state`, add `unit_state`, and detect with unweighted `coil_state`. Do not multiply the initial state by the concentrations a second time. For absolute magnetisation in `diels_alder_zmag`, divide the desired per-proton expectation by the squared norm of the unweighted Lz detector (1/4) to obtain the preparation coefficient.
 
 ### Spatial two-stage chemistry
 
