@@ -86,6 +86,8 @@ The model in those examples shows how to enter interaction tables from another p
 
 For deposited BEBOP/BIBOP and universal-rotation waveforms with offset–RF maps, use `examples/optimal_control/case_studies/Kobzar_JMR_2004/bebop_bibop_profiles.m` and `examples/optimal_control/case_studies/Kobzar_JMR_2012/ur180_profiles.m`. For a physical inverse-radius RF distribution, use `examples/optimal_control/case_studies/Skinner_JMR_2011/toroid_oc_optim.m` with its numerically simulated rectangular-pulse benchmark in the same folder. The retained `Tosner_JMR_2009` scripts are illustrative variants, not numerical reproductions.
 
+For the RLC response from `restrans`, use the returned `dt` to time the output samples. The circuit grid fits the full pulse duration, so its spacing can differ from the nominal `pi/(16*omega)` before downsampling.
+
 ## Liquid-state NMR, one dimension
 
 `nmr_liquids/pa_strychnine.m` is the reference for a real molecule: spin system
@@ -162,6 +164,11 @@ Start from the `_simple` file, confirm peak positions, then swap in
 (`fid.pos_pos`, `pos_neg`, `neg_pos`, `neg_neg`), transformed along F3, then
 F2, then F1, and plotted with `plot_3d`. RNA is the same pattern with
 `nuclacid()`, see `nmr_nucleic/rna_hsqc_theo.m`.
+
+For the measured data in `hnco_ubiquitin_expt.m`, each indirect axis
+interleaves quadrature partners. Reshape each such axis into component
+and time dimensions before apodisation. Use `{}` on the component axes:
+`{'none'}` would still halve just the first partner.
 
 ## Solid-state NMR, static powder and MAS
 
@@ -367,7 +374,8 @@ Two-dimensional correlation is `hyscore_nitroxide_powder.m` and echoes are
 (`endor_mims_nox_powder.m`) uses ideal hard pulses. The Davies powder average
 (`endor_davies_nox_powder.m`) models orientation selection with explicit soft
 pulses and is expensive; start from `endor_davies_nox_crystal.m` and get line positions right
-before paying for a grid.
+before paying for a grid. For Davies ENDOR, set `parameters.e_pwr=pi/parameters.e_dur`
+for resonant inversion; the sequence halves the duration for the π/2 readout.
 
 Echo-detected EPR under magic angle spinning is `esr_sol_pulsed/mas_diamond_p1.m`
 (P1 centre in diamond, two-pulse echo with a swept carrier, static and 10 to
@@ -467,7 +475,9 @@ set `parameters.verbose=1` only when debugging. Liquid-phase Overhauser DNP is
 `dnp_liq/odnp_liquid_1.m`, running `liquid` with `@dnp_time_dep` and `'esr'`
 assumptions; transfer comes from Redfield dipolar cross-relaxation, so geometry
 and `inter.tau_c` are the physics, and detection is a row of `Lz` states so
-each build-up is tracked separately.
+each build-up is tracked separately. For resonant irradiation, set
+`parameters.mw_off` to the isotropic electron Zeeman frequency minus the
+free-electron frequency in rad/s, not to zero when the two differ.
 
 ## PHIP and SABRE
 
@@ -527,6 +537,11 @@ Mechanisms one at a time: `dd_relaxation_1.m`, `dd_csa_xcorr_1.m`,
 `trosy_nh.m`; measurement experiments are `inv_rec_1.m` and
 `cpmg_echo_train.m`; beyond Redfield theory, `sle_solid_limit.m`. Correlation
 functions from molecular dynamics are in `relaxation_theory/from_md`.
+
+For `cpmg` with longitudinal initial magnetisation, use an x generator in
+`parameters.pulse_op` and a y generator in `parameters.refocus_op` for
+Meiboom–Gill refocusing. Omitting the latter selects same-axis Carr–Purcell
+pulses. Compare signed echoes, not just their magnitudes.
 
 ## Chemical kinetics and exchange
 
@@ -604,6 +619,18 @@ at all; use it to verify a spatial discretisation before adding magnetisation.
 finite-element mesh, coupling flow, diffusion, reaction and NMR. Ultrafast
 experiments are `nmr_spen/ufcosy_2spin.m` and `ufdosy_1spin.m`.
 
+For complex samples rather than a reconstructed image, use
+`parameters.seq=pulseq_read(filename)` on a Pulseq 1.4.1 text file.
+Keep the grid and phantoms, use explicit Liouville matrices, set
+`parameters.spins={'1H'}` and `parameters.offset=0`, and use an
+`L-` coil instead of the `L+` coil above to detect M+. Supply a positive
+`parameters.max_step` in seconds and call
+`out=imaging(spin_system,@pulseq_acquire,parameters)`. Compare `out.fid`
+at fixed dwell centres (`out.t`, seconds) while decreasing the ramp step.
+The reader stores half-nanosecond ticks. It accepts resonant default-raster
+or two-point constant RF, trapezoids, delays and a resonant ADC, not
+arbitrary gradients, frequency offsets or extensions.
+
 For an analytic check on a stationary 1D sample,
 `examples/imaging/field_profile_echo.m` separates the uniform offset phase from
 the gradient echo and compares the latter with the discrete voxel sum rather
@@ -631,7 +658,7 @@ The waveform regression switches this term on separately.
 
 Use `ddf_regularised` for the BlochDDFGalerkin centre-quadrature comparison, not the cell-integrated cavity. The `ddf_sphere_decay` example compares the second radial Neumann mode with the archived sphere traces.
 
-The Barros water example calls `imaging` with `@crazed_echo` for the four finite-pulse transients. For the water/acetone scan, `@maxcrazed` returns the two acquisition dimensions for one delay; the example scans delays, performs the Fourier transforms and compares the peaks to Table I.
+The Barros water example calls `imaging` with `@crazed_echo` for the four finite-pulse transients. For the earliest possible acquisition, set `parameters.echo_times=2*(parameters.grad_dur+parameters.t1)+parameters.pulse_dur` with `parameters.t1>=parameters.grad_dur+parameters.pulse_dur`. For the water/acetone scan, `@maxcrazed` returns the two acquisition dimensions for one delay; the example scans delays, performs the Fourier transforms and compares the peaks to Table I.
 
 ## Optimal control
 
@@ -663,6 +690,11 @@ For single-pole filtering with `@(w)spf(w,p)`, supply one stable pole per X,Y pa
 normalise initial and target states, collect control and offset operators,
 assemble the drift, hand a separate `control` structure to `optimcon`, optimise
 with `fmaxnewton`.
+
+When transforming a coupled RF Hessian with `polar2cartesian`, pass amplitude-row,
+phase-column derivatives as `Drp` and the reverse as `Dpr`. Place `Dxy` in X rows
+and Y columns. Check with unequal phases and a cross-sample coupling: symmetry
+of the full Hessian alone cannot detect an exchange of the mixed blocks.
 
 For cooperative phase control, the `control.freeze` mask matches the two stacked pulse phase profiles: each pulse freezes only its own rows, in both primary and impurity gradients; the objective is unchanged. An empty mask freezes nothing. `grape_coop` retains the requested primary fidelity and uses real-overlap auxiliary derivatives for its squared-impurity penalty, including with nonunit targets. Zero real auxiliary overlaps and zero impurity gradients are valid engine outputs. `fmaxnewton` checks only the initial assembled gradient on unfrozen coordinates for its four derivative methods, but `grape_coop` provides no Hessian and supports only uniform or drift-weighted `lbfgs` and `rbfgs` optimisation; do not reject individual auxiliary contributions. The initial gradient norm must be at least `1e-6`, regardless of the objective value. Objective-only calls with `max_iter=0` do not apply the initial-gradient check.
 
@@ -748,6 +780,8 @@ including dimension-512 sparse/full CPU controls and GPU checks that explicitly
 skip when no usable GPU is present. All six dense GPU methods are tested; sparse
 GPU methods requiring scalar division are skipped only when a direct MATLAB
 capability probe finds that operation unavailable. Such a skip is not a pass.
+
+When comparing a recorded pulse with its ideal control in `pulse_heterodyne`, use the scope clock for the measured traces. After delay-compensated resampling by 1/20,000, the last output sample need not coincide with the end of the recording.
 
 Optimal control of a quadrupolar nucleus under MAS in Hilbert space is the
 `case_studies/Smelko_ChemRxiv_2026` folder (27Al 3QMAS and 5QMAS excitation,
@@ -925,6 +959,11 @@ Interaction tensors are rendered straight from the parser output, without
 automatic bonding at a 1.6 Angstrom cutoff. The scaling factor is a display
 convenience with no physical meaning, and differs by orders of magnitude
 between tensor types because their eigenvalues do. Examples: `cst_strychnine.m`, `efg_silicate.m`, `hfc_pyrene.m`.
+
+For phosphorus defects in diamond, use `[sys,inter]=diamond_p(parameters)`
+with `parameters.orientation` set to `'111'`, `'110'`, or `'100'`. Set
+`parameters.centre` to `'np8'` for one 31P nucleus or `'np9'` for two
+inequivalent 31P nuclei, ordered by decreasing hyperfine strength.
 
 `quantum_tech/jaynes_cummings_a.m` couples a spin to a cavity mode with a
 finite photon-number ladder; the directory also covers Tavis-Cummings, Purcell

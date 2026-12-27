@@ -117,6 +117,8 @@ context on an imported mesh, needs five phantom pairs on the same pattern:
 `H_ph`/`H_op`, `R_ph`/`R_op`, `K_ph`/`K_op`, `rho0_ph`/`rho0_st`,
 `coil_ph`/`coil_st`.
 
+For periodic transport, sample each axis of length `L` at intervals of `L/N`, not `L/(N-1)`. In `flow_test_3`, the first and last voxel centres, not the box faces, supply the inclusive limits for both `linspace` and `volplot`.
+
 For imaging flow/diffusion with `parameters.deriv={'fourier'}` and polyadics enabled, `hydrodynamics` retains FFT derivative cores rather than dense matrices. These outputs and the inherited `v2fplanck` flow/diffusion generators are action-only: neither `inflate` nor `full` can materialise them. Disable polyadics when a sparse numeric operator is required. Tensor ordering, physical lengths, and products of first derivatives in `v2fplanck` are unchanged, including even-grid Nyquist treatment. The periodic finite-difference option is unchanged.
 
 ### Distant dipolar fields in imaging
@@ -387,7 +389,10 @@ spin systems, one per isotopomer, to be looped over. `kill_spin` (also used by `
 **Bruker ports** (`experiments/bruker/`) - literal translations of the
 echo/antiecho gradient-selected pulse programs: `hmqcetgp`, `hmqcetgpsi`,
 `hsqcetgp`, `hsqcetgpsi`, `hsqcedetgp` (multiplicity-edited); the `si`
-variants are sensitivity-improved.
+variants are sensitivity-improved. For these two variants, retain both
+`fid.pos` and `fid.neg`: opposite final proton quarter-turns let a common
++1 receiver detect the two opposite F1 orders. For a matched, resonant CH
+pair the first-point magnitudes should agree and be non-zero.
 
 **Protein** (`experiments/nmr_protein/`) - `hnca`, `hnco`, `hncoca`,
 `hncaco`, `hcanh`, `hcch_cosy`, all with pre-set protein J-couplings.
@@ -413,6 +418,9 @@ In `endor_mims_ideal`, the spectrum has the same shape as the RF offset grid
 **Hyperpolarisation** (`experiments/hyperpol/`) - `dnp_field_scan`,
 `dnp_freq_scan`, `dnp_time_dep`, `beamdnp`, and the pairs `noveldnp`,
 `topdnp`, `xixdnp` with their `_steady` steady-state versions.
+In XiX distance ensembles that scan T1e, use the same T1e for the electron
+rate `1/T1e` and the fourth argument of `r1n_dnp`; the fifth argument is
+the independent bulk proton lifetime.
 `solid_effect(spin_system,parameters)` and `masdnp(spin_system,parameters)`
 build their own generators and take no `H,R,K`.
 
@@ -501,7 +509,7 @@ the same dimension in sequence, so the first point is halved only once.
 | `'gauss',k` | exp(-k*x^2), x in [0,1] |
 | `'kaiser',k` | `kaiser(npts,k)`, sidelobe attenuation |
 | `'bad-z1',k` | misset Z1 shim (sinc); k=10 is a reasonable 1H 600 MHz guess |
-| `'bad-z2',k` | misset Z2 shim (Fresnel); k=40 is a reasonable guess |
+| `'bad-z2',k` | misset Z2 shim (Fresnel); k=40 is a reasonable guess; k=0 leaves only the optional first-point halving |
 
 The five parameterised windows must be given as `{'name',k}` with `k` a
 finite real scalar; the other six error if handed a parameter.

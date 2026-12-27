@@ -319,6 +319,11 @@ chemical subsystem, used by `residual` for RDC and RACS work in liquid
 crystals. `inter.temperature` is in kelvin; if absent, 298 K is assumed with a
 warning.
 
+For a single Zeeman spin, use `[E,P,dP]=levelpop(isotope,field,temperature)`
+with field in tesla and temperature in kelvin. Use the signed adjacent
+differences `dP` directly at low fields: subtracting rounded populations
+can erase the polarisation.
+
 Relaxation enters through `inter.relaxation`, `inter.rlx_keep`,
 `inter.equilibrium`, `inter.tau_c`, `inter.r1_rates`, `inter.r2_rates`,
 `inter.damp_rate`, `inter.lind_*`, `inter.weiz_*`, `inter.nott_*`,
@@ -390,6 +395,7 @@ inter.coupling.scalar{1,2}=1e6*gauss2mhz(A_gauss,g);
 | `anas2mat(iso,an,as,alp,bet,gam)`, `axrh2mat(iso,ax,rh,alp,bet,gam)`, `spsk2mat(iso,sp,sk,alp,bet,gam)` | Haeberlen-Mehring anisotropy/asymmetry, axiality/rhombicity, and Herzfeld-Berger span/skew → `3x3`. `mat2axrh(M)` is the inverse of the second. |
 | `cgsppm2ang` / `ang2cgsppm` | Susceptibility cgs-ppm ↔ Å³. |
 | `euler2dcm` / `dcm2euler` | ZYZ active Euler angles ↔ direction cosine matrix, radians. |
+| `dcm2wigner` | Rotate rank-2 spherical coefficients in descending magnetic order directly from a DCM, without resolving degenerate Euler angles at either pole. |
 | `euler_inv(angles)` | ZYZ Euler angles of the inverse rotation, `[alpha beta gamma]` → `[-gamma -beta -alpha]`, row by row of an `N x 3` array in radians. Use it to turn passive principal-axis angles, as tabulated by some other packages, into the active angles that Spinach expects. |
 | `frac2cart(a,b,c,alp,bet,gam,ABC)` | Fractional crystallographic → Cartesian coordinates; cell angles in degrees. |
 | `fwhm2rlx(fwhm)` | Line width in Hz → approximate R2 in Hz. |
@@ -587,6 +593,10 @@ Complete ready-made systems live in `etc/molecules/` (`strychnine(spins)`,
 `cyprinol()`, `lactate(spins)`, `allyl_pyruvate(spins)`,
 `fatty_acid(nprotons)`, `dac_reaction()`) and `etc/diamond_defects/` (fifteen
 `[sys,inter]=<name>(parameters)` builders for NV, P1 and related centres).
+In `cyprinol()`, the 150 Hz one-bond C–H couplings (including C3–H3) are
+model estimates, not measurements. The HSQC and HMQC parameter `parameters.J`
+sets the transfer delay, not the couplings in `inter`.
+
 `guess_j_pro`, `guess_j_nuc` and `guess_csa_pro` are the estimators `protein`
 and `nuclacid` call internally; everything they return is an estimate and must
 be reported as one.
@@ -724,6 +734,12 @@ unweighted `coil_state` target, and `steady` pins the supplied concentrations.
 ### Reaction propagation
 
 `kinetics` compiles reaction records once. Numeric first-order records give a sparse matrix (zero numeric higher-order records do not change that classification); mass action and time-rate records give `K(t,eta)`. Time-only rate callbacks are evaluated once per assembly and shared across voxels. Use `1i*K` in a Liouvillian, or the existing `step` handle route for nonlinear propagation. `chem_concs` reads per-voxel concentrations from spherical-tensor unit coordinates or Zeeman trace functionals without division or normalisation. Spin-free pools participate dynamically. `react_gen` returns product-row/source-index lists, not the retired per-reactant generator matrices. Matched repeated spin-bearing reactants or products require occurrence-resolved matching and are rejected rather than assigned arbitrary molecular copies.
+
+For a specified spin-state transfer rather than atom matching, use
+`K=jump_gen(spin_system,[source target],jump)` in `zeeman-liouv`. The
+indices name substances. The target-by-source Hilbert matrix includes the
+square root of the rate. Sum the generators of independent jumps and add
+`1i*K` to the Liouvillian; do not duplicate these channels in reaction records.
 
 Use an explicit scalar `nz_shift`; the old `'chem'` shorthand is not defined for a general reaction network. `kill_spin` rebuilds reaction matching and basis data, but refuses removal of selector electrons or changes to a substance carrying user-supplied selector matrices.
 
