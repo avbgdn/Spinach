@@ -98,6 +98,14 @@ hand-entered spins. To move to a new molecule, replace the `[sys,inter]` block
 and re-place `parameters.offset` and `parameters.sweep`; everything after
 `create` usually survives. `nmr_metabol/molecule_a.m` imports instead with
 `gissmo2spinach('<file>.xml',1)`.
+Check the imported shifts in Hz against the acquisition window. For example,
+`nmr_metabol/molecule_b.m` centres a 5000 Hz sweep at 2500 Hz to include
+the methyl singlet at 895.66 Hz without folding.
+
+For direct propagation as in `relaxation_theory/inv_rec_2.m`, apply
+`frqoffset(spin_system,H,parameters)` to the NMR Hamiltonian before adding
+relaxation. Passing the offset to `plot_1d` alone labels the axis but cannot
+prevent folding. The `liquid` context already applies the offset.
 
 ## Liquid-state NMR, homonuclear 2D
 
@@ -378,7 +386,9 @@ Two-dimensional correlation is `hyscore_nitroxide_powder.m` and echoes are
 (`endor_mims_nox_powder.m`) uses ideal hard pulses. The Davies powder average
 (`endor_davies_nox_powder.m`) models orientation selection with explicit soft
 pulses and is expensive; start from `endor_davies_nox_crystal.m` and get line positions right
-before paying for a grid. For Davies ENDOR, set `parameters.e_pwr=pi/parameters.e_dur`
+before paying for a grid. For Davies powder spectra set `parameters.raw_signals=true`
+and divide the first row returned by `powder` by the second elementwise, so that
+orientation-dependent reference signals retain their weight. For Davies ENDOR, set `parameters.e_pwr=pi/parameters.e_dur`
 for resonant inversion; the sequence halves the duration for the π/2 readout.
 
 Echo-detected EPR under magic angle spinning is `esr_sol_pulsed/mas_diamond_p1.m`
@@ -707,7 +717,10 @@ For single-pole filtering with `@(w)spf(w,p)`, supply one stable pole per X,Y pa
 `optimal_control/state_transfer_pro.m` is the full pattern: build the system,
 normalise initial and target states, collect control and offset operators,
 assemble the drift, hand a separate `control` structure to `optimcon`, optimise
-with `fmaxnewton`.
+with `fmaxnewton`. In that example and `features_diss_drift`, spin 2 is
+Hα, not an amide proton. Derive its carrier with `ppm2hz` from the same
+shift used to build the Hamiltonian so that the offset ensemble stays
+centred on Hα.
 
 When transforming a coupled RF Hessian with `polar2cartesian`, pass amplitude-row,
 phase-column derivatives as `Drp` and the reverse as `Dpr`. Place `Dxy` in X rows
@@ -936,15 +949,18 @@ a product-basis mask would decouple the singlet. The case studies reproduce the
 figures of arXiv:2609.16352 with that paper's axis limits, colours, and state
 counts: the Mn trimer scripts run in the paper's 16-state and 26-state
 effective bases from `mn3_trimer_basis.m` (common eigenstates of the isotropic
-exchange and the total S_z, lowest per S_z or all within 25 cm^-1), which
+exchange, total S², and total S_z, lowest per S_z or all within 25 cm^-1), which
 `mn3_trimer_magn.m` feeds to `pulsed_field` directly with the projected
 Hamiltonian, `parameters.hzeeman`, and observable after
 `assume(spin_system,'labframe')`, a legitimate way to run a field-sweep
-sequence in a reduced basis without a context. Zero-field splitting via D and
+sequence in a reduced basis without a context. Keep the helper's highest-weight
+phase convention when assigning unit couplings between adjacent projections:
+rephasing the basis requires transforming the phonon operator too.
+Zero-field splitting via D and
 E (`quartet_levels.m`):
 
 ```matlab
-sys.magnet=1.0;                        % must be 1 for a field scan
+sys.magnet=1.0;                        % 1 T required by fieldscan_enlev and fieldscan_magn
 inter.zeeman.matrix={<3x3 g-tensor>};
 inter.coupling.matrix{1,1}=zfs2mat(<D, Hz>,<E, Hz>,<a>,<b>,<g>);
 parameters.fields=[<lower> <upper>];   % tesla
@@ -987,7 +1003,10 @@ with `parameters.orientation` set to `'111'`, `'110'`, or `'100'`. Set
 inequivalent 31P nuclei, ordered by decreasing hyperfine strength.
 
 `quantum_tech/jaynes_cummings_a.m` couples a spin to a cavity mode with a
-finite photon-number ladder; the directory also covers Tavis-Cummings, Purcell
+finite photon-number ladder. For absolute spin and cavity expectations from a
+trace-one state in the spherical tensor basis, see how
+`quantum_tech/jaynes_cummings_b.m` restores the Hilbert-space dimension at
+detection. The directory also covers Tavis-Cummings, Purcell
 decay, vacuum Rabi splitting, transmons, STIRAP and NV centres
 (`quantum_tech/diamond_defects`). `fundamentals` is where to look when a method
 rather than an experiment is in question: `strong_coupling.m` and

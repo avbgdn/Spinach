@@ -63,7 +63,9 @@ conversion; cached operators and Hamiltonians remain representation-specific.
 `sys.tols` subfields are listed and defaulted in `tolerances.m`. The two that
 change physics rather than performance are `inter_cutoff`, which screens coupling
 components and assembled tensors by 2-norm (in Hz), and `prox_cutoff`, which bounds the
-distance over which spins count as proximate.
+distance over which spins count as proximate. Point dipoles require a separation
+strictly below this cutoff in Å. For a small model requiring every pair, set
+`sys.tols.prox_cutoff=inf` as in `crazed_test`.
 
 Use `[sys,inter]=s2spinach(filename)` to import a single SIMPSON `spinsys` block.
 Add `sys.magnet` before `create`; nonzero chemical shifts must be in ppm
@@ -586,7 +588,9 @@ and delay lists when present. `mesh=comsol_import(comsol)` imports a COMSOL 2D
 mesh for the `meshflow` context from `comsol.mesh_file` and `comsol.velo_file`,
 with `comsol.crop` and `comsol.inactivate` controlling the retained region.
 `conc_plot(spin_system,conc,obs)` then draws concentrations on that mesh as
-vertical bars after `mesh_plot` has drawn it, colouring each cell by one
+vertical bars after `mesh_plot` has drawn it. Supply both COMSOL files in
+the same length unit and velocities in m/s. Crop and plot bounds are in
+metres; Voronoi areas are in square metres. The plot colours each cell by one
 (phase), two (phase and amplitude), or three (phase, amplitude, and
 longitudinal) observables; a zero peak amplitude gives zero saturation and a
 constant longitudinal observable gives full value, so such inputs render
@@ -733,6 +737,8 @@ on a copy with all `chem.concs` entries one, as `relaxation` does internally.
 The propagated unit coordinates supply the instantaneous concentrations; neither
 thermalisation nor pumping divides by a concentration. `magpump` takes an
 unweighted `coil_state` target, and `steady` pins the supplied concentrations.
+
+In `reacting_flow_nmr`, keep the strip excitation mask binary. Multiply the detection mask by `mesh.vor.weights` because voxel states carry concentrations, not amounts; otherwise local refinement increases the signal from the refined region.
 
 ### Reaction propagation
 
