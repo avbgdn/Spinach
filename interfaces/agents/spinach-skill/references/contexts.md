@@ -437,6 +437,8 @@ build their own generators and take no `H,R,K`.
 parameter idiom, from `phase_enc_2d`: `t_echo` (seconds), `pe_grad_amp` and
 `ro_grad_amp` (T/m), `pe_grad_dur` and `ro_grad_dur` (seconds), `image_size`,
 and the optional `diff_g_amp`.
+For `epi_2d` and `epi_3d`, the echo spacing is `ro_grad_dur` plus one
+phase blip, `pe_grad_dur/(image_size(1)-1)`, at either readout polarity.
 For `press_2d`, supply calibrated 90- and 180-degree waveforms. Reuse them
 for `press_voxel_2d`: the diagnostic halves the second pulse durations itself.
 To audit a diffusion waveform independently of propagation, pass its signed
@@ -446,6 +448,8 @@ Check the residual dephasing at the echo before interpreting the tensor.
 **Spatially encoded and diffusion** (`experiments/spen/`, also
 `(…,H,R,K,G,F)`) - `psyche`, `psycosy`, `spencosy`, `spendosy`,
 `spendosycosy`, `ufmq`, `dosy_oneshot`, `idosyzs`, `st_ideal`.
+Use `L+` detection for the +1, −1, 0, −1, +1 echo in `dosy_oneshot`.
+Fourier transform the FID directly, without conjugation.
 
 **Other** - `experiments/zulf/` (`zerofield`, `zulf_abrupt`),
 `experiments/singlets/` (`m2s`, `s2m`, both

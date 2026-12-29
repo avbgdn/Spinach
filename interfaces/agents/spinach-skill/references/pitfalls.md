@@ -241,11 +241,18 @@ spectrum (missing multiplet components, distorted powder lineshapes, phase
 errors). Convergence is established by refinement, never by appearance - see
 the validation procedure below.
 
+For small non-diagonal sparse GPU generators, use `propagator` rather than calling MATLAB `expm` directly. The small-matrix path uses full storage on the device.
+
 Disabling `clean-up` or setting `prop_chop=0` leaves Taylor terms unrounded; `propagator()` then checks numerical nonzeros so that explicitly stored sparse zeros do not prevent termination. This does not enable an approximation tolerance for the unrounded series.
 
 With `prop_cache`, `propagator()` separates cache entries by cleanup, storage-threshold, and GPU policy as well as generator, timestep, and chop tolerance; changing those settings within a pool cannot retrieve an entry built under a different policy.
 
 ## Scaling and memory
+
+For a polyadic operator `P`, adding or subtracting a numeric scalar shifts
+**every entry** after any prefix and suffix, without forming a dense constant
+matrix. To shift only the diagonal of a square operator, use
+`P+opium(size(P,1),shift)` instead.
 
 The Liouville-space dimension grows as 4^N for N spin-1/2 particles (2^N in
 Hilbert space). A complete `sphten-liouv` basis is practical to roughly ten

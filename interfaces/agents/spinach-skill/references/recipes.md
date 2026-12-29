@@ -467,6 +467,9 @@ relaxation-induced and single-frequency alternatives.
 
 ## DNP
 
+Use one electron and one or more nuclei of a single isotope in `solid_effect`:
+both exact and averaged calculations use a single nuclear frequency.
+
 For a microwave-only check of `solid_effect`, use `g=parameters.mw_pwr/4`
 and `omega=parameters.nuclear_frq`. With positive `omega` and zero static
 term, compare the electron raising coherence shift from `kb_third_order`
@@ -491,7 +494,9 @@ Use Cartesian RF amplitudes in rad/s and slice durations in seconds; the
 first signal entry is before irradiation.
 
 MAS-DNP has a dedicated non-context driver, `masdnp`, returning the
-steady-state enhancement directly (`dnp_mas/solid_effect_mas_powder.m`), with
+rotor- and powder-averaged enhancement. For a direct check, sample the
+prepared state first, then advance from the first rotor interval and omit
+the repeated boundary. See `dnp_mas/solid_effect_mas_powder.m`, with
 `*_enlev.m`, `*_dynam.m` and `*_steady.m` companions decomposing the same
 physics; these use `inter.equilibrium='dibari'`, the correct treatment for a
 strongly polarised electron. MAS-DNP diagnostics are quiet by default;
@@ -905,6 +910,11 @@ before apodisation removes the DC component. Related: `zero_field_benzene.m`,
 `small_field_acetonitrile.m`, `field_drop_acetonitrile.m`.
 
 ## Paramagnetic NMR and partial alignment
+
+Use `solid_harmon(l,m,xyz)` for regular solid harmonics on Cartesian
+displacements. In `points2mult` a source at the metal contributes only to
+the monopole. Do not pass the origin to `xyz2sph` or place an observation
+point at the metal in the inverse-power models `ppcs` and `lpcs`.
 
 For a distributed electron density, pass the coordinates of the first and
 last samples in Å to `kpcs`, not the periodic box lengths. When padding,
