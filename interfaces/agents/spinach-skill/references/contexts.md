@@ -73,7 +73,9 @@ context can compute. The accepted strings differ by context:
 
 In `powder`, `parameters.rho0` may be a function handle of the three ZYZ
 active Euler angles. In `singlerot`, two-angle grids belong in Liouville
-space and three-angle grids in Hilbert space; `singlerot` supports
+space and three-angle grids in Hilbert space. Both `singlerot` and `floquet`
+use molecule-to-rotor grid angles. Floquet harmonics project this rotation
+before the rotor tilt, preserving crystallite identity. `singlerot` supports
 arbitrary-order rotating-frame corrections and `floquet` does not.
 `doublerot` supports the same opt-in FFT differentiation in both Liouville formalisms. It uses independent outer and inner phase axes, keeps their specified ranks, and passes polyadic Hamiltonian/rotor, relaxation, and kinetics generators to the callback. Use implicit exponential actions; the Hilbert Hamiltonian-stack route is unchanged.
 
@@ -401,6 +403,8 @@ pair the first-point magnitudes should agree and be non-zero.
 
 **Protein** (`experiments/nmr_protein/`) - `hnca`, `hnco`, `hncoca`,
 `hncaco`, `hcanh`, `hcch_cosy`, all with pre-set protein J-couplings.
+For `hncaco`, choose `T > 1/J_nh` and keep the last 15N sample within
+the constant-time window: `(npoints(1)-1)/sweep(1) <= T`.
 
 **Solids** (`experiments/nmr_solids/`) - `cn2d_dq`, `cn2d_sq`, `dante`,
 `fslghetcor`, `mqmas`, `pdsd`, `redor`, `wise`. Overtone and NQR variants are
@@ -427,7 +431,9 @@ In XiX distance ensembles that scan T1e, use the same T1e for the electron
 rate `1/T1e` and the fourth argument of `r1n_dnp`; the fifth argument is
 the independent bulk proton lifetime.
 `solid_effect(spin_system,parameters)` and `masdnp(spin_system,parameters)`
-build their own generators and take no `H,R,K`.
+build their own generators and take no `H,R,K`. For `solid_effect`, project
+the `trajectory` output with `parameters.coil' * trajectory` to recover
+`time_dependence`; both use the zero Euler angles for thermalisation.
 
 **Imaging** (`experiments/imaging/`, signature `(…,H,R,K,G,F)`) -
 `basic_1d_hard`, `slice_select_1d`, `spin_echo`, `grad_echo`,
@@ -441,9 +447,16 @@ For `epi_2d` and `epi_3d`, the echo spacing is `ro_grad_dur` plus one
 phase blip, `pe_grad_dur/(image_size(1)-1)`, at either readout polarity.
 For `press_2d`, supply calibrated 90- and 180-degree waveforms. Reuse them
 for `press_voxel_2d`: the diagnostic halves the second pulse durations itself.
+For `fse`, the first echo time and echo spacing are both
+`ro_grad_dur+2*pe_grad_dur` seconds, even when the gradient amplitudes vanish.
+To check static refocusing, compare complex echo centres with and without
+offset row by row. The ratio cancels common reconstruction phases; omit
+rows where the apodisation window vanishes.
 To audit a diffusion waveform independently of propagation, pass its signed
 XYZ gradient endpoints (T/m) and interval durations (s) to `diff_btensor`.
 Check the residual dephasing at the echo before interpreting the tensor.
+For `fse`, use odd image sizes in phase and readout order. The returned
+image already includes echo sign correction and centring on both axes.
 
 **Spatially encoded and diffusion** (`experiments/spen/`, also
 `(…,H,R,K,G,F)`) - `psyche`, `psycosy`, `spencosy`, `spendosy`,
