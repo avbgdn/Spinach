@@ -193,8 +193,8 @@ for k=1:numel(variants)
 
     % Plot the inversion profile
     subplot(numel(variants),1,k);
-    plot(eval_ppm,mz_bs); hold on;
-    plot(eval_ppm,mz_nobs); kgrid;
+    plot(eval_ppm,mz_nobs); hold on;
+    plot(eval_ppm,mz_bs); kgrid;
 
     % Shade chemical shifts without destination states
     if variants{k}.cb_prs
@@ -210,8 +210,8 @@ for k=1:numel(variants)
     % Label the panel
     kxlabel('$^{13}$C chemical shift / ppm'); 
     kylabel('Final $M_\textnormal{Z}$');  
-    klegend({'BSS applied',...
-             'BSS ignored'},'Location','SouthEast');
+    klegend({'BSS ignored',...
+             'BSS applied'},'Location','SouthEast');
     set(gca,'XDir','Reverse'); ylim padded;
     kletter(letters{k}); drawnow;
 
