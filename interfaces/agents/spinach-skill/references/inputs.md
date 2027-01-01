@@ -549,6 +549,8 @@ Karplus curve to a Gaussian dihedral scan.
 `[sys,inter,aux]=protein(pdb_file,bmrb_file,options)` builds a protein spin
 system from PDB coordinates and BMRB chemical shifts, guessing J-couplings from
 Karplus curves and literature values and CSAs from local geometry.
+Serine HG is excluded before shift matching, even with an explicit PDB serial
+or BMRB assignment. This exclusion does not apply to leucine HG.
 Shipped protein PDB, BMRB, and CSA inputs reside in
 `examples/standard_systems/proteins`; examples resolve that directory relative
 to their own file location.
@@ -617,9 +619,14 @@ model estimates, not measurements. Both C2 protons use 1.64 ppm; retain
 both spins when selecting sites by chemical shift. The HSQC and HMQC parameter `parameters.J`
 sets the transfer delay, not the couplings in `inter`.
 
+For terminal NH2, the protein reader accepts HETATM records. The one- and
+two-bond couplings for HN1 and HN2 use primary amide side-chain estimates.
+
 `guess_j_pro`, `guess_j_nuc` and `guess_csa_pro` are the estimators `protein`
 and `nuclacid` call internally; everything they return is an estimate and must
-be reported as one.
+be reported as one. For proline ring pairs, read either orientation of the
+scalar coupling matrix: the three-bond estimate replaces the two-bond
+estimate, even when the replacement is zero.
 
 ## Direct-sum operator addressing
 

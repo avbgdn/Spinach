@@ -195,6 +195,10 @@ the generator handle and propagate with
 `rho=step(spin_system,{generator,time,'LG4'},rho,dt);` at each step start
 time so that each stage uses its own state, as in `ddf_sequence`.
 
+For vector propagation with two or three samples, `step` budgets for
+the endpoint commutator as well as the largest sample. If the substep
+count becomes excessive, shorten the interval and resample the generator.
+
 | Function | Signature |
 |---|---|
 | `evolution` | `answer=evolution(spin_system,L,coil,rho,timestep,nsteps,output,destination)` |
@@ -421,6 +425,9 @@ analytical two-spin trace `deer=deer_analyt(D,J,t)`, plus `eseem`,
 **EPR hyperfine** (`experiments/esr_hyperfine/`) - `endor_cw` (fast
 isotropic CW-ENDOR), `endor_davies` (explicit soft pulses, orientation
 selection), `endor_mims`, `endor_mims_ideal`, `endor_mims_echo`, `hyscore`.
+For `endor_mims_echo` and `endor_mims_ideal`, set `parameters.electrons` to
+a row of site indices for electrons only (e.g. `E` or `E8`), independently
+of the working channel in `parameters.spins`.
 In `endor_mims_ideal`, the spectrum has the same shape as the RF offset grid
 `parameters.n_frq`.
 
@@ -429,7 +436,10 @@ In `endor_mims_ideal`, the spectrum has the same shape as the RF offset grid
 `topdnp`, `xixdnp` with their `_steady` steady-state versions.
 In XiX distance ensembles that scan T1e, use the same T1e for the electron
 rate `1/T1e` and the fourth argument of `r1n_dnp`; the fifth argument is
-the independent bulk proton lifetime.
+the independent bulk proton lifetime. When comparing a rerun of
+`xix_q_con_time_ensemble_r_T1e` with its saved figure, match lines by
+`DisplayName` and compare `XData` and `YData` rather than the visible
+traces: the last two contact times exceed the 6 μs axis limit.
 `solid_effect(spin_system,parameters)` and `masdnp(spin_system,parameters)`
 build their own generators and take no `H,R,K`. For `solid_effect`, project
 the `trajectory` output with `parameters.coil' * trajectory` to recover
